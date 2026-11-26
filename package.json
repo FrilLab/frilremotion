@@ -1,0 +1,28 @@
+{
+  "name": "frilremotion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reusable video components and motion primitives built with Remotion.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/FrilLab/frilremotion.git" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "render:smoke": "remotion render src/index.ts SmokeTest out/smoke.mp4",
+    "registry:sync": "node scripts/registry.mjs --write",
+    "registry:check": "node scripts/registry.mjs"
+  },
+  "dependencies": {
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@remotion/cli": "4.0.547",
+    "@types/node": "22.15.3",
+    "@types/react": "19.1.0",
+    "@types/react-dom": "19.1.0",
+    "typescript": "5.9.3"
+  }
+}

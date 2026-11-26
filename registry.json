@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "name": "frilremotion",
+  "items": [
+    {
+      "name": "fade-in",
+      "description": "A frame-driven opacity transition for Remotion components.",
+      "files": [
+        {
+          "source": "src/components/FadeIn.tsx",
+          "target": "src/video/components/fade-in/FadeIn.tsx",
+          "sha256": "a8fd445852a4460617aa9a41d72a0e3e59f8f30757fb571b91fb70c1e7a1c560"
+        },
+        {
+          "source": "LICENSE",
+          "target": "src/video/components/fade-in/LICENSE",
+          "sha256": "6162a73d4f3fbf575202118e89e1bfa4dda02c80274967ec76da45b4431ee752"
+        }
+      ]
+    }
+  ]
+}
