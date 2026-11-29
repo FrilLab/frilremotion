@@ -15,14 +15,14 @@
   },
   "dependencies": {
     "react": "19.1.0",
-    "react-dom": "19.1.0",
+    "react-dom": "19.3.1",
     "remotion": "4.0.547"
   },
   "devDependencies": {
     "@remotion/cli": "4.0.547",
     "@types/node": "22.15.3",
     "@types/react": "19.1.0",
-    "@types/react-dom": "19.1.0",
+    "@types/react-dom": "19.3.0",
     "typescript": "5.9.3"
   }
 }
