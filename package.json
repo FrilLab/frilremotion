@@ -21,7 +21,7 @@
   "devDependencies": {
     "@remotion/cli": "4.0.547",
     "@types/node": "26.6.6",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "typescript": "7.0.2"
   }
