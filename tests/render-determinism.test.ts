@@ -1,19 +1,33 @@
 import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
+import {promisify} from 'node:util';
 import {bundle} from '@remotion/bundler';
 import {renderStill, selectComposition} from '@remotion/renderer';
 import type {PreparedProject} from '../src/pipeline/project';
 import {withTemporaryWorkspace} from '../src/pipeline/temp';
 
+const execFileAsync = promisify(execFile);
 const digest = async (path: string) => createHash('sha256').update(await readFile(path)).digest('hex');
 
-test('production composition renders the same GSAP frame after arbitrary seeking', {timeout: 120_000}, async () => {
+test('production composition renders deterministically and preserves cover media height', {timeout: 120_000}, async () => {
   await withTemporaryWorkspace(async (workspace) => {
     const publicDir = join(workspace, 'public');
     await mkdir(publicDir, {recursive: true});
+    const wideImage = join(publicDir, 'wide.png');
+    await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x00ff00:s=200x40:d=1', '-frames:v', '1', '-y', wideImage]);
+
+    const serveUrl = await bundle({
+      entryPoint: join(process.cwd(), 'src/index.ts'),
+      outDir: join(workspace, 'bundle'),
+      publicDir,
+      enableCaching: false,
+      symlinkPublicDir: true,
+    });
+
     const project: PreparedProject = {
       schemaVersion: 1,
       projectId: 'determinism-test',
@@ -25,13 +39,6 @@ test('production composition renders the same GSAP frame after arbitrary seeking
       scenes: [{id: 'motion', layout: 'headline', text: 'Frame 42', startFrame: 0, durationInFrames: 60, animation: 'slide-left'}],
       captions: [],
     };
-    const serveUrl = await bundle({
-      entryPoint: join(process.cwd(), 'src/index.ts'),
-      outDir: join(workspace, 'bundle'),
-      publicDir,
-      enableCaching: false,
-      symlinkPublicDir: true,
-    });
     const inputProps = {project};
     const composition = await selectComposition({serveUrl, id: 'ProductionVideo', inputProps});
     const first = join(workspace, 'first.png');
@@ -41,5 +48,38 @@ test('production composition renders the same GSAP frame after arbitrary seeking
       await renderStill({composition, serveUrl, inputProps, frame, output, imageFormat: 'png'});
     }
     assert.equal(await digest(first), await digest(second));
+
+    // Verify a wide landscape image with fit="cover" fills the full height of a portrait scene.
+    const portraitProject: PreparedProject = {
+      schemaVersion: 1,
+      projectId: 'cover-height-test',
+      title: 'Cover height test',
+      language: 'en',
+      output: {width: 120, height: 240, fps: 30},
+      durationInFrames: 45,
+      theme: {background: '#000000', accent: '#000000', foreground: '#000000'},
+      scenes: [{
+        id: 'cover',
+        layout: 'plain',
+        text: ' ',
+        startFrame: 0,
+        durationInFrames: 45,
+        animation: 'none',
+        media: {src: 'wide.png', type: 'image', alt: 'Green landscape', fit: 'cover'},
+      }],
+      captions: [],
+    };
+    const portraitProps = {project: portraitProject};
+    const portraitComposition = await selectComposition({serveUrl, id: 'ProductionVideo', inputProps: portraitProps});
+    const portraitStill = join(workspace, 'portrait.png');
+    await renderStill({composition: portraitComposition, serveUrl, inputProps: portraitProps, frame: 40, output: portraitStill, imageFormat: 'png'});
+    const rawRgb = join(workspace, 'portrait.rgb');
+    await execFileAsync('ffmpeg', ['-v', 'error', '-i', portraitStill, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-y', rawRgb]);
+    const pixels = await readFile(rawRgb);
+    const sampleY = 230;
+    const sampleX = 60;
+    const offset = (sampleY * 120 + sampleX) * 3;
+    const green = pixels[offset + 1];
+    assert.ok(green > 40, `Expected covered landscape image to fill bottom of portrait frame, got green=${green}`);
   }, process.env.TMPDIR ?? '/tmp');
 });

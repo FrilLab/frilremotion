@@ -190,12 +190,24 @@ test('exports and imports timed SRT using Remotion caption utilities', () => {
 });
 
 test('mixing envelope is frame-pure and applies narration ducking and fades', () => {
-  const envelope = {gain: 0.5, duckGain: 0.2, attackFrames: 3, releaseFrames: 4, fadeInFrames: 5, fadeOutFrames: 5, totalFrames: 100};
+  const envelope = {gain: 0.5, duckGain: 0.2, attackFrames: 5, releaseFrames: 4, fadeInFrames: 5, fadeOutFrames: 5, totalFrames: 100};
   const speech = [{startFrame: 20, durationInFrames: 30}];
   const at = (frame: number) => musicGainAtFrame(frame, speech, envelope);
   assert.equal(at(35), at(35));
-  assert.ok(at(25) < at(18));
+  // Attack completes smoothly before speech starts and holds at duckGain without surging at speech onset.
+  assert.ok(at(15) > at(16));
+  assert.ok(at(16) > at(17));
+  assert.ok(at(17) > at(18));
+  assert.ok(at(18) > at(19));
+  assert.ok(at(19) > at(20));
+  assert.equal(at(20), envelope.gain * envelope.duckGain);
+  assert.equal(at(25), envelope.gain * envelope.duckGain);
+  assert.equal(at(49), envelope.gain * envelope.duckGain);
+  // Release ramps back up after speech ends.
+  assert.equal(at(50), envelope.gain * envelope.duckGain);
+  assert.ok(at(50) < at(51));
   assert.ok(at(51) < at(54));
+  assert.equal(at(54), envelope.gain);
   assert.equal(at(100), 0);
 });
 

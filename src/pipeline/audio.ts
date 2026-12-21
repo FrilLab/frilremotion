@@ -25,19 +25,15 @@ export const musicGainAtFrame = (
 
   let duck = 1;
   for (const interval of speech) {
+    if (interval.durationInFrames <= 0) continue;
     const speechStart = interval.startFrame;
     const speechEnd = interval.startFrame + interval.durationInFrames;
     let localDuck = 1;
     if (boundedFrame >= speechStart && boundedFrame < speechEnd) {
-      const attackProgress = envelope.attackFrames === 0
-        ? 1
-        : Math.min(1, (boundedFrame - speechStart + 1) / envelope.attackFrames);
-      localDuck = 1 - (1 - envelope.duckGain) * attackProgress;
+      localDuck = envelope.duckGain;
     } else if (envelope.releaseFrames > 0 && boundedFrame >= speechEnd && boundedFrame < speechEnd + envelope.releaseFrames) {
       const releaseProgress = (boundedFrame - speechEnd) / envelope.releaseFrames;
       localDuck = envelope.duckGain + (1 - envelope.duckGain) * releaseProgress;
-    } else if (boundedFrame >= speechEnd && envelope.releaseFrames === 0) {
-      localDuck = 1;
     } else if (boundedFrame < speechStart && envelope.attackFrames > 0 && boundedFrame >= speechStart - envelope.attackFrames) {
       const approachProgress = (boundedFrame - (speechStart - envelope.attackFrames)) / envelope.attackFrames;
       localDuck = 1 - (1 - envelope.duckGain) * approachProgress;

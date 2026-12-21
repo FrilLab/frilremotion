@@ -10,7 +10,8 @@ export const GsapMotion: React.FC<{
   durationInFrames?: number;
   className?: string;
   style?: React.CSSProperties;
-}> = ({children, preset = 'fade-up', durationInFrames = 24, className, style}) => {
+  targetStyle?: React.CSSProperties;
+}> = ({children, preset = 'fade-up', durationInFrames = 24, className, style, targetStyle}) => {
   const {fps} = useVideoConfig();
   const scope = useGsapTimeline<HTMLDivElement>(({timeline, selector}) => {
     const target = selector('[data-motion-target]');
@@ -33,9 +34,18 @@ export const GsapMotion: React.FC<{
     }
   }, {dependencies: [preset, durationInFrames, fps]});
 
+  const resolvedTargetStyle: React.CSSProperties | undefined =
+    targetStyle || style?.width !== undefined || style?.height !== undefined
+      ? {
+          ...(style?.width !== undefined ? {width: '100%'} : {}),
+          ...(style?.height !== undefined ? {height: '100%'} : {}),
+          ...targetStyle,
+        }
+      : undefined;
+
   return (
     <div ref={scope} className={className} style={style}>
-      <div data-motion-target="true">{children}</div>
+      <div data-motion-target="true" style={resolvedTargetStyle}>{children}</div>
     </div>
   );
 };

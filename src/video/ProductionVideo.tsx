@@ -127,7 +127,14 @@ const ProjectAudio: React.FC<{project: PreparedProject}> = ({project}) => {
     fadeOutFrames: secondsToFrames(music.fadeOutSeconds ?? 0.8, fps),
     totalFrames,
   });
-  return <Audio src={staticFile(music.audio)} loop={music.loop ?? true} volume={volume} />;
+  return (
+    <Audio
+      src={staticFile(music.audio)}
+      loop={music.loop ?? true}
+      loopVolumeCurveBehavior="extend"
+      volume={volume}
+    />
+  );
 };
 
 export const ProductionVideo: React.FC<ProductionVideoProps> = ({project}) => {
