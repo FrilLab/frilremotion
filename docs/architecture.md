@@ -2,21 +2,38 @@
 
 ## Responsibility boundaries
 
-FrilRemotion owns video components, motion primitives, transitions and reusable compositions. Remotion Studio is the preview environment; no custom UI or backend is needed initially. FrilAssets owns media production and licensing, FrilCraft owns web interactions, FrilAdd owns verified developer-time distribution, and products own their business/content logic.
+FrilRemotion owns small reusable video components, motion primitives, timeline helpers and local rendering commands. Remotion provides composition metadata, media elements, browser rendering, still export and MP4 encoding. FrilAssets, FrilCraft, FrilAdd and other FrilLab products remain optional. Domain research, channel branding and episode content live in project JSON or the consumer repository.
 
-## Source and preview separation
+This repository does not include an editor UI, hosted rendering, a job service, an LLM, a TTS/STT service account, or an external media provider requirement. All network-backed preparation is opt-in and happens before rendering. Frame components consume validated props and staged local assets.
 
-`src/components/` contains reusable React components. `src/compositions/` assembles previews and compositions. `src/Root.tsx` is a development-time composition catalog; reusable code must not import it or register a root. `src/index.ts` registers the root once. Future pure math helpers may live in `src/motion/`, and transitions in `src/transitions/` when needed.
+## Project preparation and rendering
 
-Render behavior must be a deterministic function of the frame, FPS, props, and explicit asset inputs. Use frame-based motion, not live DOM event timing. Consumers decide aspect ratio, duration, branding and content. FrilCraft interactions may be reused only if they provide a render-safe, frame-controlled adapter; do not assume interactive React or Three.js scenes are automatically Remotion-compatible.
+`src/pipeline/project.ts` contains schema version 1 and runtime validation. `src/pipeline/prepare.ts` checks local files, probes audio/video metadata with `ffprobe`, stages assets under a unique temporary public directory, compiles integer frame positions, and creates dialogue-level caption cues. Audio duration is a minimum scene length; explicit scene duration can add a hold. Timestamp conversion rounds up to frames to preserve the end of audio.
+
+`src/pipeline/speech.ts` defines the provider contract, a hash-keyed atomic audio cache and an explicit Google Cloud TTS adapter. The adapter is selected only with `--tts-provider google-cloud`; it requires a local API key and cumulative character budget. There is no paid fallback. Prepared/manual recordings bypass TTS. A failing provider cannot create a partial cache entry.
+
+`scripts/video.ts` bundles the existing Remotion entry and calls `selectComposition`, `renderMedia` and `renderStill`. It uses Remotion's H.264 encoding path instead of a second video encoder. Assets must be local; source URLs are not consumed by React. It stages files and temporary render output in a new, bounded directory, publishes validated outputs atomically, and removes its own temporary paths on completion, error or handled cancellation. Batch mode is serial by default to fit laptop memory.
+
+The composition accepts `PreparedProject` props and calculates width, height, FPS and duration from the project. The registered Studio composition only supplies a small preview. Consumers can use the JSON/CLI workflow or compose the exported React primitives directly.
+
+## Frame and motion rules
+
+Remotion owns the frame clock and composition timeline. `@remotion/gsap` owns paused scoped GSAP timelines and seeks them from the current Remotion frame. A frame can be requested out of order. Builders use stable props and DOM/SVG targets only; no ticker-driven progression, animation timers, callbacks, random values or rendering side effects.
+
+Ordinary frame math is used for progress, audio envelopes and timestamp conversion. This keeps audio level functions and timeline compilation pure. See [ADR 0001](adr/0001-gsap-frame-clock.md).
+
+## Audio, captions and assets
+
+Remotion `<Audio>` handles narration, scene sounds and music. Narration begins at its scene start and determines scene length. A frame-pure music gain function applies gain, fade-in/out and narration ducking. Scene sounds use local cue IDs and frame-converted offsets. They do not use wall-clock GSAP callbacks.
+
+`@remotion/captions` supplies the caption type and SRT parser/serializer. The first provider-independent caption path uses dialogue-level timing measured from audio; explicit timestamps can be provided in project JSON or imported with `importSrt()`. An optional `CaptionAlignmentProvider` may return phrase or word cues during preparation. It is passed explicitly, and neither the provider nor network work is required by rendering.
+
+The project file stores source links, attribution and license text. Preflight checks local paths, file metadata and presence of some license fields, but cannot establish rights. No remote file is loaded from a source link. System fonts are not redistributed; an optional local font must include license metadata and finishes loading before frame rendering starts.
 
 ## Distribution
 
-The source allowlist in `scripts/registry.mjs` generates the v1 manifest with SHA-256 of exact bytes. License notices travel with installed files. Provider commits should be pinned for reproducibility. The initial FadeIn item requires only React and Remotion; the smoke composition is not published as a registry item. Future cross-registry dependencies, version metadata, asset routing and large-file support will follow FrilAdd's actual released contract, not speculative fields. FrilAdd executes only in developer workflows, never inside video frames. No npm library publishing at this stage.
+The v1 registry remains an explicit allowlist of standalone copied source plus license. New pipeline and composition files depend on aligned Remotion packages and should not be added to the FrilAdd v1 catalog until their complete dependency closure can be installed by that contract. No npm package publishing is configured.
 
-## Next milestones (not implemented)
+## Verification
 
-1. Verify bootstrap in Studio and a real rendered clip, generate lockfile and confirm CI.
-2. Add a small reviewed motion primitive and transition collection based on real consumer needs; test copied-source consumers.
-3. Integrate real FrilAssets media and FrilCraft frame-controlled adapters when needed; add a real reusable composition.
-4. Adopt stable FrilAdd lifecycle and dependency support after release, then validate with People Unfold and other isolated consumers.
+`npm test` checks project validation, audio-driven timing, SRT round trips, cache failure/budget behavior, audio envelopes, cleanup and repeated out-of-order still frames. `npm run typecheck`, `npm run registry:check`, `npm run render:smoke` and a full 30–60 second sample render cover the remaining runtime contract. Render cost reports are measurements from the current machine, not guarantees for other laptops.
