@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {copyFile, mkdir, readFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import {promisify} from 'node:util';
@@ -89,5 +89,44 @@ test('production composition renders deterministically and preserves cover media
     const offset = (sampleY * 120 + sampleX) * 3;
     const green = pixels[offset + 1];
     assert.ok(green > 40, `Expected covered landscape image to fill bottom of portrait frame, got green=${green}`);
+  }, process.env.TMPDIR ?? '/tmp');
+});
+
+test('batch rendering succeeds when TMPDIR, TEMP and TMP are unset', {timeout: 180_000}, async () => {
+  await withTemporaryWorkspace(async (workspace) => {
+    const projectA = join(workspace, 'project-a.json');
+    const projectB = join(workspace, 'project-b.json');
+    const outputDir = join(workspace, 'out');
+    const makeProject = (projectId: string) => JSON.stringify({
+      schemaVersion: 1,
+      projectId,
+      title: projectId,
+      language: 'en',
+      output: {width: 320, height: 320, fps: 30},
+      scenes: [{id: 'scene', layout: 'plain', text: projectId, durationSeconds: 0.2, animation: 'none'}],
+    });
+    await writeFile(projectA, makeProject('batch-a'), 'utf8');
+    await writeFile(projectB, makeProject('batch-b'), 'utf8');
+
+    const env = {...process.env};
+    delete env.TMPDIR;
+    delete env.TEMP;
+    delete env.TMP;
+
+    const tsxBin = join(process.cwd(), 'node_modules/.bin/tsx');
+    await execFileAsync(tsxBin, [
+      join(process.cwd(), 'scripts/video.ts'),
+      'batch',
+      projectA,
+      projectB,
+      '--output-dir',
+      outputDir,
+      '--no-srt',
+      '--concurrency',
+      '1',
+    ], {env});
+
+    assert.ok((await stat(join(outputDir, 'batch-a.mp4'))).size > 0);
+    assert.ok((await stat(join(outputDir, 'batch-b.mp4'))).size > 0);
   }, process.env.TMPDIR ?? '/tmp');
 });

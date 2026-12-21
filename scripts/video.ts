@@ -256,6 +256,11 @@ const defaultOptions = (flags: Map<string, string | true>): Omit<RenderOptions, 
   };
 };
 
+const restoreEnvVar = (key: 'TMPDIR' | 'TEMP' | 'TMP', value: string | undefined): void => {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+};
+
 export const renderProjectFile = async (projectPathInput: string, options: RenderOptions): Promise<RenderReport> => {
   const projectPath = resolve(projectPathInput);
   const project = await readProjectFile(projectPath);
@@ -424,9 +429,9 @@ export const renderProjectFile = async (projectPathInput: string, options: Rende
     } finally {
       process.off('SIGINT', handleInterrupt);
       process.off('SIGTERM', handleInterrupt);
-      process.env.TMPDIR = previousTmp;
-      process.env.TEMP = previousTemp;
-      process.env.TMP = previousTemp2;
+      restoreEnvVar('TMPDIR', previousTmp);
+      restoreEnvVar('TEMP', previousTemp);
+      restoreEnvVar('TMP', previousTemp2);
       await Promise.all([outputPartial, thumbnailPartial, srtPartial].filter((path): path is string => Boolean(path)).map((path) => rm(path, {force: true})));
     }
   });
