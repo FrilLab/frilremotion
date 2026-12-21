@@ -15,6 +15,10 @@
     "dev": "remotion studio src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/**/*.test.ts",
+    "video:validate": "tsx scripts/video.ts validate",
+    "video:render": "tsx scripts/video.ts render",
+    "video:batch": "tsx scripts/video.ts batch",
+    "video:still": "tsx scripts/video.ts still",
     "render:smoke": "remotion render src/index.ts SmokeTest out/smoke.mp4",
     "registry:sync": "node scripts/registry.mjs --write",
     "registry:check": "node scripts/registry.mjs"

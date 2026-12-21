@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "projectId": "moon-orbit-ko",
+  "title": "달의 궤도",
+  "language": "ko-KR",
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "theme": {
+    "background": "#0a1020",
+    "foreground": "#f5f7ff",
+    "accent": "#62e6c5",
+    "fontFamily": "system-ui, \"Apple SD Gothic Neo\", \"Noto Sans KR\", sans-serif"
+  },
+  "scenes": [
+    {
+      "id": "question",
+      "layout": "headline",
+      "text": "달은 왜\n지구로 떨어지지 않을까?",
+      "durationSeconds": 6,
+      "narration": {
+        "text": "달은 지구의 중력에 끌리는데, 왜 지구로 떨어지지 않을까요?",
+        "voice": "ko-KR-Neural2-A",
+        "rate": 0.98
+      },
+      "media": {
+        "src": "assets/earth-moon.svg",
+        "type": "image",
+        "alt": "지구와 달, 달의 궤도를 보여주는 원본 벡터 그림",
+        "fit": "contain",
+        "license": "MIT; original FrilRemotion project illustration",
+        "source": {
+          "title": "Original Earth and Moon orbit illustration",
+          "license": "MIT"
+        }
+      },
+      "animation": "fade-up",
+      "sources": ["https://science.nasa.gov/moon/facts/"]
+    },
+    {
+      "id": "gravity",
+      "layout": "card",
+      "label": "첫 번째 힘",
+      "text": "중력은 달을\n계속 끌어당깁니다",
+      "body": "달이 지구에서 멀리 떨어져 있어도 중력은 사라지지 않아요.",
+      "durationSeconds": 7,
+      "narration": {
+        "text": "중력은 달을 지구 쪽으로 계속 끌어당깁니다. 우주 공간에 중력이 없는 것은 아니에요.",
+        "voice": "ko-KR-Neural2-A",
+        "rate": 0.98
+      },
+      "animation": "slide-left",
+      "sources": ["https://science.nasa.gov/moon/facts/"]
+    },
+    {
+      "id": "sideways-motion",
+      "layout": "card",
+      "label": "두 번째 움직임",
+      "text": "달은 옆으로도\n아주 빠르게 움직입니다",
+      "body": "중력이 달의 경로를 휘게 만들지만, 달의 옆 방향 속도도 남아 있어요.",
+      "durationSeconds": 7,
+      "narration": {
+        "text": "동시에 달은 옆 방향으로 빠르게 움직입니다. 그래서 달은 중력에 끌리면서도 계속 지구를 비껴 갑니다.",
+        "voice": "ko-KR-Neural2-A",
+        "rate": 0.98
+      },
+      "animation": "fade-up",
+      "sources": ["https://science.nasa.gov/moon/facts/"]
+    },
+    {
+      "id": "orbit",
+      "layout": "comparison",
+      "label": "궤도란 무엇일까?",
+      "text": "앞으로 나아가며\n계속 떨어지는 경로",
+      "left": "옆으로 움직임이 없다면\n지구에 가까워집니다",
+      "right": "옆으로 움직이면\n지구를 계속 비껴 갑니다",
+      "durationSeconds": 7,
+      "narration": {
+        "text": "궤도는 중력이 없는 곳이 아닙니다. 앞으로 나아가는 동안 중력이 계속 경로를 휘게 만드는 상태예요.",
+        "voice": "ko-KR-Neural2-A",
+        "rate": 0.98
+      },
+      "animation": "scale-in",
+      "sources": ["https://science.nasa.gov/moon/facts/"]
+    },
+    {
+      "id": "warning",
+      "layout": "warning",
+      "label": "흔한 오해",
+      "text": "궤도는 ‘중력이 없는 곳’이 아닙니다",
+      "body": "중력이 없었다면 달은 직선으로 날아갔을 거예요.",
+      "durationSeconds": 6,
+      "narration": {
+        "text": "그러니 궤도를 무중력이라고만 설명하면 중요한 힘 하나를 놓치게 됩니다.",
+        "voice": "ko-KR-Neural2-A",
+        "rate": 0.98
+      },
+      "animation": "fade-up",
+      "sources": ["https://science.nasa.gov/moon/facts/"]
+    },
+    {
+      "id": "summary",
+      "layout": "image",
+      "text": "달은 계속 떨어지지만,\n지구를 빗겨 갑니다",
+      "durationSeconds": 7,
+      "narration": {
+        "text": "달의 옆 방향 속도와 지구의 중력이 함께 만들어 내는 길. 그것이 달의 궤도입니다.",
+        "voice": "ko-KR-Neural2-A",
+        "rate": 0.98
+      },
+      "media": {
+        "src": "assets/earth-moon.svg",
+        "type": "image",
+        "alt": "지구와 달의 궤도 그림",
+        "fit": "contain",
+        "license": "MIT; original FrilRemotion project illustration",
+        "source": {
+          "title": "Original Earth and Moon orbit illustration",
+          "license": "MIT"
+        }
+      },
+      "animation": "fade-up",
+      "sources": ["https://science.nasa.gov/moon/facts/"]
+    },
+    {
+      "id": "close",
+      "layout": "headline",
+      "text": "밤하늘의 달을 보면\n그 궤도를 떠올려 보세요",
+      "durationSeconds": 6,
+      "narration": {
+        "text": "다음에 달을 볼 때, 중력과 움직임이 함께 만드는 궤도를 떠올려 보세요.",
+        "voice": "ko-KR-Neural2-A",
+        "rate": 0.98
+      },
+      "animation": "fade-up",
+      "sources": ["https://science.nasa.gov/moon/facts/"]
+    }
+  ],
+  "sources": [
+    {
+      "title": "NASA Moon Facts",
+      "url": "https://science.nasa.gov/moon/facts/"
+    }
+  ],
+  "attribution": [
+    "Original vector illustration: FrilRemotion project, MIT license."
+  ]
+}

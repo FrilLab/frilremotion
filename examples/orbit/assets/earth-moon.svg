@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920" fill="none">
+  <defs>
+    <radialGradient id="earth" cx="0" cy="0" r="1" gradientTransform="matrix(210 245 -245 210 390 1180)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#83E8FF"/><stop offset=".58" stop-color="#327CDD"/><stop offset="1" stop-color="#142659"/>
+    </radialGradient>
+    <radialGradient id="moon" cx="0" cy="0" r="1" gradientTransform="matrix(78 94 -94 78 808 590)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8F5E8"/><stop offset="1" stop-color="#7E8CA4"/>
+    </radialGradient>
+    <linearGradient id="orbit" x1="154" x2="944" y1="1022" y2="786" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#62E6C5" stop-opacity=".15"/><stop offset=".55" stop-color="#62E6C5"/><stop offset="1" stop-color="#62E6C5" stop-opacity=".15"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter>
+  </defs>
+  <circle cx="570" cy="950" r="374" stroke="url(#orbit)" stroke-width="4" stroke-dasharray="12 18" transform="rotate(-19 570 950)"/>
+  <circle cx="370" cy="1135" r="278" fill="#327CDD" fill-opacity=".18" filter="url(#glow)"/>
+  <circle cx="370" cy="1135" r="230" fill="url(#earth)"/>
+  <path d="M178 1104c43-91 98-130 152-132 43-1 79 20 122 4 40-15 64-38 109-25-9 102-73 183-180 218-82 26-153 9-203-65Z" fill="#75D5B2" fill-opacity=".7"/>
+  <path d="M318 903c-21 48-23 79 0 104 22 24 49 29 47 61-2 27-25 42-7 80 14 28 48 39 68 89 10 27 11 54 3 82 80-22 144-86 166-168-28-8-48-22-52-43-5-24 15-48 4-78-9-25-36-32-51-59-15-27-15-61-35-87-33-42-107-47-143-2Z" fill="#245F69" fill-opacity=".6"/>
+  <circle cx="814" cy="600" r="79" fill="#B8C4D6" fill-opacity=".23" filter="url(#glow)"/>
+  <circle cx="814" cy="600" r="62" fill="url(#moon)"/>
+  <circle cx="793" cy="574" r="11" fill="#67768D" fill-opacity=".4"/><circle cx="837" cy="608" r="7" fill="#67768D" fill-opacity=".35"/>
+  <path d="M586 795c92-58 151-88 218-119" stroke="#62E6C5" stroke-width="5" stroke-linecap="round"/>
+  <path d="m788 666 31 8-18-27" stroke="#62E6C5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="571" cy="804" r="7" fill="#62E6C5"/><circle cx="603" cy="786" r="5" fill="#62E6C5"/><circle cx="635" cy="769" r="4" fill="#62E6C5"/>
+</svg>

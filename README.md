@@ -1,71 +1,84 @@
 # FrilRemotion
 
-**Build reusable motion and video components.**
+FrilRemotion is an independent React, TypeScript, Remotion and GSAP source library for reusable video components and local short-form production. It is not an editor, hosted rendering service, news product, or channel-specific pipeline. Projects, narration, provider adapters and media remain outside the reusable composition code.
 
-FrilRemotion is an independent TypeScript source library built on React and Remotion. It provides frame-driven motion primitives, video components and, over time, reusable compositions. It is not an editor, render service, or content-production business.
+## Local production workflow
 
-## Status
+Node.js 22+ and npm are required. Rendering also needs a Remotion-compatible local browser and FFmpeg/ffprobe. The renderer runs only when a command is invoked.
 
-Early development (0.1.0 scaffold). The included FadeIn primitive and SmokeTest composition are bootstrap examples; no public release or production integration is claimed. The npm package is private to prevent accidental publication; source distribution uses FrilAdd. Initial setup must generate and commit `package-lock.json` before enabling reproducible CI.
+The current example is a Korean-language explainer about lunar orbit. It uses original local SVG artwork, has seven structured scenes and narration text, and selects a Korean Google Cloud voice only when that provider is explicitly enabled. No narration audio or credentials are checked into this repository.
 
-## Requirements and development
-
-Node.js 22+ and npm. Keep all Remotion packages at exactly the same version. On the first checkout of this scaffold:
+To render using a cleared prepared narration file, add audio paths to the `narration.audio` fields in [the example project](examples/orbit/project.json), then run:
 
 ```sh
-npm install
-npm run registry:check
+npm ci
+npm run video:validate -- examples/orbit/project.json
+npm run video:render -- examples/orbit/project.json --output out/moon-orbit.mp4 --thumbnail out/moon-orbit.jpg --concurrency 1
+```
+
+Each referenced file is resolved relative to the project JSON. Narration duration sets the minimum scene duration, and captions are generated from narration text over the measured audio interval when explicit project captions are absent. SRT and a still image are exported next to the MP4 unless disabled.
+
+To opt into Google Cloud TTS, set `GOOGLE_TTS_API_KEY` in the local environment, then pass both the provider and a cumulative character limit explicitly:
+
+```sh
+npm run video:render -- examples/orbit/project.json \
+  --tts-provider google-cloud --max-tts-characters 600 \
+  --output out/moon-orbit.mp4 --thumbnail out/moon-orbit.jpg --concurrency 1
+```
+
+Google TTS requires an enabled Google Cloud billing account. The local character budget prevents this project from exceeding the configured character count; it does not read account-wide usage or prevent charges from other clients. Generated files are cached under `.cache/frilremotion/tts`. No provider is selected automatically, and rendering itself makes no speech or asset network request. Review the [Google Cloud TTS pricing](https://cloud.google.com/text-to-speech/pricing) and [generated-audio terms](https://cloud.google.com/text-to-speech/docs/basics) before use.
+
+Other commands:
+
+```sh
+npm run video:still -- examples/orbit/project.json --frame 120 --thumbnail out/orbit-frame.png
+npm run video:batch -- examples/orbit/project.json examples/another/project.json --output-dir out/batch --concurrency 1
+npm run video:render -- examples/orbit/project.json --scale 0.5 --crf 21 --max-temp-mb 512
+npm test
 npm run typecheck
-npm run dev
+npm run registry:check
 npm run render:smoke
 ```
 
-Commit the generated lockfile after reviewing it. Subsequent checkouts should use `npm ci`. The `dev` command opens Remotion Studio, and the smoke render writes a two-second 1280×720 MP4 to `out/smoke.mp4`. Rendering requires a supported browser and Remotion runtime prerequisites.
+`video:batch` renders projects sequentially by default, with per-render concurrency configurable for memory-limited machines. `video:still` uses Remotion's still renderer without encoding an MP4. Existing outputs are protected unless `--overwrite` is passed. Render reports include duration, frame count when FFmpeg reports it, runtime, sampled process-tree RSS and temporary-disk peak.
 
-## Structure
+## Project format
 
-```text
-src/
-  index.ts              # Remotion entry point
-  Root.tsx              # composition registration
-  components/           # independent, reusable video components
-  compositions/         # preview and reusable composition assemblies
-scripts/registry.mjs    # explicit registry allowlist and hash generation
-registry.json           # FrilAdd v1 source manifest
-docs/architecture.md    # project boundaries and distribution contract
-AGENTS.md               # contributor and coding-agent rules
-```
+The version 1 project contract is defined in [docs/project-schema.md](docs/project-schema.md). It includes project identity, output dimensions, scenes, on-screen layouts, local narration/media/sounds, captions, themes, motion presets, source links and attribution. Unknown schema versions fail validation. Changing an episode means changing JSON and supplying local prepared audio; a channel does not need its own composition or package.
 
-Create `src/motion/` for reusable mathematical animation helpers and `src/transitions/` for reusable transitions only when actual implementations justify those directories.
+`@remotion/captions` parses and serializes SRT. Dialogue-level captions use measured narration duration; word timing is never guessed. Import an externally timed SRT with the exported `importSrt()` helper, or provide timestamped `captions` in project JSON.
 
-## Source distribution
+The Node-side preflight and cache APIs are exported from `src/pipeline/index.ts`. Rendering components and GSAP presets are exported from `src/video/index.ts`. TTS/STT SDKs are not required by the Remotion renderer. A provider implements the small `SpeechProvider` interface and runs during preparation, before the local composition bundle is rendered.
 
-After the repository is published and the preview is verified, a pinned commit URL can be used with FrilAdd:
+## Motion and reusable components
+
+`@remotion/gsap` builds paused GSAP timelines and seeks them from Remotion's current frame. The composition does not advance timelines from wall-clock time. It uses reusable headline, highlight, card, warning, code, comparison, image/video reveal with gentle camera movement, progress and timed-subtitle components. Local scene sounds are positioned by frame-converted offsets; background music can fade and duck under narration.
+
+See [the GSAP frame-clock decision](docs/adr/0001-gsap-frame-clock.md). Do not add Remotion spring, Framer Motion, timers, external media fetches in rendered components, or a second renderer.
+
+## Assets and licensing
+
+Use local, deterministic assets. Project inputs may record a license and source for each font, narration, image, video and sound. Preflight warns when media provenance is missing; metadata presence is not a legal determination. The example SVG is original MIT-licensed project artwork, and its NASA URL is a factual source citation only; no NASA media is included.
+
+The repository code is MIT licensed. `@remotion/captions` and `@remotion/gsap` are MIT licensed. GSAP's current Standard License permits commercial use subject to its restrictions, including the restriction on competing no-code visual animation builders. Remotion uses its own license; eligibility and fees depend on the user and use case. H.264/AAC patent rules may also depend on jurisdiction. Review [Remotion terms](https://www.remotion.dev/docs/terms), [GSAP's standard license](https://gsap.com/licensing), [FFmpeg licensing](https://ffmpeg.org/legal.html), and each project's asset and voice terms before commercial production or redistribution.
+
+No font files are bundled. The example uses installed system fonts with Korean fallbacks. A project may specify a local WOFF, WOFF2, TTF or OTF and its license; font readiness is awaited before frames render.
+
+## Registry and source distribution
+
+FrilAdd v1 copies exact allowlisted files and does not install dependencies. The existing `fade-in` registry contract remains unchanged. The production composition, CLI and provider/cache code are not added to that allowlist until their dependency and consumer-copy contracts can be distributed safely.
+
+Run `npm run registry:sync` only when intentionally changing an allowlisted item. Then review the generated diff and run `npm run registry:check`; the check itself never writes the registry. No npm package is published by this project.
+
+## Development
 
 ```sh
-npx friladd registry add frilremotion https://raw.githubusercontent.com/FrilLab/frilremotion/<commit-sha>/registry.json
-npx friladd add frilremotion/fade-in --dry-run
-npx friladd add frilremotion/fade-in
+npm ci
+npm test
+npm run typecheck
+npm run registry:check
+npm run render:smoke
+npm run dev
 ```
 
-Replace `<commit-sha>` with the actual published revision. These are planned consumer commands, not a claim that a remote registry exists today. FrilAdd v1 copies exact files; it does not install npm dependencies. Consumers must already have a compatible React and Remotion setup. Import the installed primitive from its declared target, `src/video/components/fade-in/FadeIn.tsx`.
-
-```tsx
-import {FadeIn} from './video/components/fade-in/FadeIn';
-
-export const Title = () => <FadeIn durationInFrames={15}>Hello</FadeIn>;
-```
-
-Run `npm run registry:sync` after changing published files, then `npm run registry:check`. The latter is read-only. The registry only includes explicitly selected files and their license notice. Do not publish unreviewed source or third-party assets. FrilAdd v2 integration is deferred until its contract is shipped.
-
-## Ecosystem
-
-- [FrilAdd](https://github.com/FrilLab/friladd): independent source and asset distribution CLI, used at development time only.
-- [FrilAssets](https://github.com/FrilLab/frilassets): reviewed reusable media assets.
-- [FrilCraft](https://github.com/FrilLab/frilcraft): interactive web components; use compatible pieces only through explicit, render-safe adapters.
-- [FrilStudio](https://github.com/FrilLab/frilstudio): independent product and potential consumer.
-- People Unfold: separate content-production consumer; no channel-specific logic belongs here.
-
-## License
-
-FrilRemotion's original code and documentation are MIT-licensed (see LICENSE). Remotion and other dependencies retain their own licenses and terms. Review [Remotion's licensing terms](https://www.remotion.dev/license) before commercial use. External media, fonts and assets require their own rights/provenance review.
+The deterministic-render test uses Remotion's local headless browser. A first run may download the browser to Remotion's user cache. `npm test` renders stills and can use several hundred megabytes while the browser is active.

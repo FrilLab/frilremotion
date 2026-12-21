@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdir, readFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, stat, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import {promisify} from 'node:util';
@@ -17,6 +17,7 @@ test('production composition renders deterministically and preserves cover media
   await withTemporaryWorkspace(async (workspace) => {
     const publicDir = join(workspace, 'public');
     await mkdir(publicDir, {recursive: true});
+    await copyFile(join(process.cwd(), 'examples/orbit/assets/earth-moon.svg'), join(publicDir, 'earth-moon.svg'));
     const wideImage = join(publicDir, 'wide.png');
     await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x00ff00:s=200x40:d=1', '-frames:v', '1', '-y', wideImage]);
 
@@ -27,7 +28,6 @@ test('production composition renders deterministically and preserves cover media
       enableCaching: false,
       symlinkPublicDir: true,
     });
-
     const project: PreparedProject = {
       schemaVersion: 1,
       projectId: 'determinism-test',
@@ -36,7 +36,15 @@ test('production composition renders deterministically and preserves cover media
       output: {width: 320, height: 320, fps: 30},
       durationInFrames: 60,
       theme: {background: '#0a1020', accent: '#62e6c5', foreground: '#f5f7ff'},
-      scenes: [{id: 'motion', layout: 'headline', text: 'Frame 42', startFrame: 0, durationInFrames: 60, animation: 'slide-left'}],
+      scenes: [{
+        id: 'motion',
+        layout: 'highlight',
+        text: 'Frame 42',
+        startFrame: 0,
+        durationInFrames: 60,
+        animation: 'slide-left',
+        media: {src: 'earth-moon.svg', type: 'image', alt: 'Frame-seeking test image', fit: 'contain'},
+      }],
       captions: [],
     };
     const inputProps = {project};
@@ -81,5 +89,44 @@ test('production composition renders deterministically and preserves cover media
     const offset = (sampleY * 120 + sampleX) * 3;
     const green = pixels[offset + 1];
     assert.ok(green > 40, `Expected covered landscape image to fill bottom of portrait frame, got green=${green}`);
+  }, process.env.TMPDIR ?? '/tmp');
+});
+
+test('batch rendering succeeds when TMPDIR, TEMP and TMP are unset', {timeout: 180_000}, async () => {
+  await withTemporaryWorkspace(async (workspace) => {
+    const projectA = join(workspace, 'project-a.json');
+    const projectB = join(workspace, 'project-b.json');
+    const outputDir = join(workspace, 'out');
+    const makeProject = (projectId: string) => JSON.stringify({
+      schemaVersion: 1,
+      projectId,
+      title: projectId,
+      language: 'en',
+      output: {width: 320, height: 320, fps: 30},
+      scenes: [{id: 'scene', layout: 'plain', text: projectId, durationSeconds: 0.2, animation: 'none'}],
+    });
+    await writeFile(projectA, makeProject('batch-a'), 'utf8');
+    await writeFile(projectB, makeProject('batch-b'), 'utf8');
+
+    const env = {...process.env};
+    delete env.TMPDIR;
+    delete env.TEMP;
+    delete env.TMP;
+
+    const tsxBin = join(process.cwd(), 'node_modules/.bin/tsx');
+    await execFileAsync(tsxBin, [
+      join(process.cwd(), 'scripts/video.ts'),
+      'batch',
+      projectA,
+      projectB,
+      '--output-dir',
+      outputDir,
+      '--no-srt',
+      '--concurrency',
+      '1',
+    ], {env});
+
+    assert.ok((await stat(join(outputDir, 'batch-a.mp4'))).size > 0);
+    assert.ok((await stat(join(outputDir, 'batch-b.mp4'))).size > 0);
   }, process.env.TMPDIR ?? '/tmp');
 });
