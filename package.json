@@ -31,7 +31,7 @@
     "@remotion/bundler": "4.0.551",
     "@remotion/cli": "4.0.551",
     "@remotion/renderer": "4.0.551",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "tsx": "4.23.16",
