@@ -52,7 +52,7 @@ The Node-side preflight and cache APIs are exported from `src/pipeline/index.ts`
 
 ## Motion and reusable components
 
-`@remotion/gsap` builds paused GSAP timelines and seeks them from Remotion's current frame. The composition does not advance timelines from wall-clock time. It uses reusable headline, card, warning, code, comparison, image/video reveal, progress and timed-subtitle components. Local scene sounds are positioned by frame-converted offsets; background music can fade and duck under narration.
+`@remotion/gsap` builds paused GSAP timelines and seeks them from Remotion's current frame. The composition does not advance timelines from wall-clock time. It uses reusable headline, highlight, card, warning, code, comparison, image/video reveal with gentle camera movement, progress and timed-subtitle components. Local scene sounds are positioned by frame-converted offsets; background music can fade and duck under narration.
 
 See [the GSAP frame-clock decision](docs/adr/0001-gsap-frame-clock.md). Do not add Remotion spring, Framer Motion, timers, external media fetches in rendered components, or a second renderer.
 

@@ -78,6 +78,44 @@ export const KineticHeadline: React.FC<{
   );
 };
 
+export const HighlightText: React.FC<{children: React.ReactNode; accent: string; durationInFrames?: number}> = ({children, accent, durationInFrames = 18}) => (
+  <GsapMotion preset="scale-in" durationInFrames={durationInFrames} style={{display: 'inline-block', maxWidth: '100%'}}>
+    <span style={{
+      display: 'inline-block',
+      padding: '0.08em 0.22em 0.12em',
+      borderRadius: '0.16em',
+      background: `${accent}24`,
+      boxShadow: `inset 0 -0.08em ${accent}`,
+      whiteSpace: 'pre-wrap',
+    }}>{children}</span>
+  </GsapMotion>
+);
+
+export const CameraMove: React.FC<{
+  children: React.ReactNode;
+  fromX?: number;
+  fromY?: number;
+  fromScale?: number;
+  toX?: number;
+  toY?: number;
+  toScale?: number;
+  durationInFrames?: number;
+}> = ({children, fromX = 0, fromY = 0, fromScale = 1, toX = 0, toY = 0, toScale = 1.08, durationInFrames = 120}) => {
+  const {fps} = useVideoConfig();
+  const scope = useGsapTimeline<HTMLDivElement>(({timeline, selector}) => {
+    timeline.fromTo(selector('[data-camera-target]'),
+      {x: fromX, y: fromY, scale: fromScale},
+      {x: toX, y: toY, scale: toScale, duration: Math.max(1, durationInFrames) / fps, ease: 'none'},
+    );
+  }, {dependencies: [fromX, fromY, fromScale, toX, toY, toScale, durationInFrames, fps]});
+
+  return (
+    <div ref={scope} style={{width: '100%', height: '100%', overflow: 'hidden'}}>
+      <div data-camera-target="true" style={{width: '100%', height: '100%'}}>{children}</div>
+    </div>
+  );
+};
+
 export const InformationCard: React.FC<{
   title: string;
   body?: string;

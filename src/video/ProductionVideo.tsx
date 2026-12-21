@@ -3,7 +3,7 @@ import {Audio, AbsoluteFill, Sequence, delayRender, continueRender, cancelRender
 import {secondsToFrames} from '../pipeline/project';
 import {musicGainAtFrame} from '../pipeline/audio';
 import type {PreparedProject, PreparedScene} from '../pipeline/project';
-import {CodeBlock, ComparisonLayout, GsapMotion, ImageReveal, InformationCard, KineticHeadline, ProgressIndicator, SubtitleLayout} from './components';
+import {CameraMove, CodeBlock, ComparisonLayout, GsapMotion, HighlightText, ImageReveal, InformationCard, KineticHeadline, ProgressIndicator, SubtitleLayout} from './components';
 
 export type ProductionVideoProps = {project: PreparedProject};
 
@@ -39,15 +39,17 @@ const SceneContent: React.FC<{scene: PreparedScene; sceneIndex: number; project:
     <AbsoluteFill style={{background, color: foreground, overflow: 'hidden', fontFamily: project.theme?.font?.family ?? project.theme?.fontFamily ?? 'system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'}}>
       {scene.media ? (
         <AbsoluteFill style={{opacity: 0.52}}>
-          <ImageReveal
-            src={staticFile(scene.media.src)}
-            type={scene.media.type}
-            alt={scene.media.alt}
-            fit={scene.media.fit}
-            preset={scene.media.type === 'image' ? 'scale-in' : 'fade'}
-            durationInFrames={32}
-            loopDurationInFrames={scene.durationInFrames}
-          />
+          <CameraMove fromScale={1.02} fromX={12} toScale={1.09} toX={-18} durationInFrames={scene.durationInFrames}>
+            <ImageReveal
+              src={staticFile(scene.media.src)}
+              type={scene.media.type}
+              alt={scene.media.alt}
+              fit={scene.media.fit}
+              preset={scene.media.type === 'image' ? 'scale-in' : 'fade'}
+              durationInFrames={32}
+              loopDurationInFrames={scene.durationInFrames}
+            />
+          </CameraMove>
         </AbsoluteFill>
       ) : (
         <AbsoluteFill style={{
@@ -66,6 +68,10 @@ const SceneContent: React.FC<{scene: PreparedScene; sceneIndex: number; project:
           <div style={{width: '100%'}}>
             {scene.layout === 'headline' ? (
               <KineticHeadline align={headlineAlign}>{scene.text}</KineticHeadline>
+            ) : scene.layout === 'highlight' ? (
+              <div style={{color: '#f5f7ff', fontSize: width * 0.065, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'pre-wrap'}}>
+                <HighlightText accent={accent}>{scene.text}</HighlightText>
+              </div>
             ) : scene.layout === 'warning' ? null : (
               <div style={{marginBottom: height * 0.024, color: '#dce5f6', fontSize: width * 0.023, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase'}}>
                 {scene.label ?? `Idea ${String(sceneIndex + 1).padStart(2, '0')}`}

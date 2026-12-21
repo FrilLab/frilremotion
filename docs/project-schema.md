@@ -19,7 +19,7 @@
 
 ## Scene fields
 
-Each scene has a unique `id`, a supported `layout`, and non-empty `text`. Layouts are `headline`, `card`, `warning`, `code`, `comparison`, `image`, or `plain`. Optional `body`, `label`, `left`, `right`, and `code` fields supply the corresponding reusable layout content.
+Each scene has a unique `id`, a supported `layout`, and non-empty `text`. Layouts are `headline`, `highlight`, `card`, `warning`, `code`, `comparison`, `image`, or `plain`. Optional `body`, `label`, `left`, `right`, and `code` fields supply the corresponding reusable layout content.
 
 `durationSeconds` is the minimum scene duration. A scene with no narration audio must set it. A narrated scene may omit it; its scene duration is the measured audio duration. If both are present, the longer of the audio and requested hold duration is used. Every duration is rounded up to a whole frame with `ceil(seconds × fps)`, so audio is not clipped by rounding.
 

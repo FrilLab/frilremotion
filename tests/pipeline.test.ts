@@ -29,6 +29,7 @@ const createProject = (overrides: Partial<VideoProject> = {}): VideoProject => (
 
 test('validates schema versions, dimensions, frame rate and local references', () => {
   assert.equal(validateProject(createProject()).projectId, 'test-project');
+  assert.equal(validateProject(createProject({scenes: [{id: 'highlight', layout: 'highlight', text: 'Key fact', durationSeconds: 1}]})).scenes[0].layout, 'highlight');
   assert.throws(() => validateProject({...createProject(), schemaVersion: 2}), ProjectValidationError);
   assert.throws(() => validateProject({...createProject(), output: {width: 0, height: 320, fps: 30}}), ProjectValidationError);
   assert.throws(() => validateProject(createProject({

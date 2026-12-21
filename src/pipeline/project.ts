@@ -2,7 +2,7 @@ import type {Caption} from '@remotion/captions';
 
 export const PROJECT_SCHEMA_VERSION = 1 as const;
 
-export type SceneLayout = 'headline' | 'card' | 'warning' | 'code' | 'comparison' | 'image' | 'plain';
+export type SceneLayout = 'headline' | 'highlight' | 'card' | 'warning' | 'code' | 'comparison' | 'image' | 'plain';
 export type MotionPreset = 'fade-up' | 'scale-in' | 'slide-left' | 'fade' | 'none';
 
 export type SourceAttribution = {
@@ -195,7 +195,7 @@ export const validateProject = (value: unknown): VideoProject => {
       } else {
         ids.add(rawScene.id);
       }
-      if (!['headline', 'card', 'warning', 'code', 'comparison', 'image', 'plain'].includes(String(rawScene.layout))) {
+      if (!['headline', 'highlight', 'card', 'warning', 'code', 'comparison', 'image', 'plain'].includes(String(rawScene.layout))) {
         issues.push(`${path}.layout is unsupported`);
       }
       if (!isText(rawScene.text)) issues.push(`${path}.text must be a non-empty string`);
