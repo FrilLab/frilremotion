@@ -1,48 +1,51 @@
-# Video project JSON, schema version 1
+# Video Project Contract — Schema Version 1
 
-`VideoProject` is the shared input contract for validation, local media preparation, caption export and the Remotion composition. Runtime types and validation are exported from `src/pipeline/index.ts`. The CLI rejects unsupported schema versions instead of guessing how to migrate them.
+`VideoProject` is the single versioned data contract shared by validation, local media preparation, caption alignment, CLI rendering, and AI generation workflows.
 
-## Top-level fields
+- Runtime types & validator: `src/pipeline/project.ts` (`validateProject`, `ProjectValidationError`)
+- Machine-readable JSON Schema (Draft 2020-12): [`schemas/video-project.v1.schema.json`](../schemas/video-project.v1.schema.json) (printable via `npm run video:schema`)
 
-| Field | Required | Meaning |
+## Top-Level Fields
+
+| Field | Required | Description |
 | --- | --- | --- |
-| `schemaVersion` | yes | Must be `1`. |
-| `projectId` | yes | Stable 1–80 character ID using letters, numbers, `.`, `_` or `-`. It is used for output names. |
-| `title` | yes | Project title shown in the composition. |
-| `language` | yes | BCP 47 tag such as `en`, `ko` or `ko-KR`. |
-| `output` | yes | Integer `width`, `height` and `fps`. Dimensions are 320–4096 pixels per side, at most 8,294,400 pixels total; FPS is 1–60. |
-| `scenes` | yes | 1–200 ordered scenes. Their order defines the timeline. |
-| `theme` | no | Background, foreground, accent and optional installed font stack or local font. |
-| `captions` | no | Explicit dialogue captions with `text`, `startSeconds`, `endSeconds`, and optional `sceneId`. |
-| `music` | no | Local background track, gain/fades/loop, ducking and required license string. |
-| `sources`, `attribution` | no | Project-level provenance and credit metadata. |
+| `schemaVersion` | yes | Must be `1`. Unsupported versions fail fast with validation error (exit code 2). |
+| `projectId` | yes | 1–80 chars matching `^[a-zA-Z0-9._-]+$`. Used for deterministic output naming and seeds. |
+| `title` | yes | Non-empty project title displayed in the header bar. |
+| `language` | yes | BCP 47 tag (e.g., `ko-KR`, `en`). |
+| `output` | yes | `{ width, height, fps }`: dimensions `320..4096` (max `8,294,400` px total), integer `fps` `1..60`. |
+| `scenes` | yes | 1–200 ordered scenes with unique IDs. |
+| `theme` | no | `background`, `foreground`, `accent`, `secondaryAccent`, `fontFamily`, or local `font` (`woff`/`woff2`/`ttf`/`otf` + required `license`). |
+| `assets` | no | Named local asset map (`asset:<id>`) with optional provenance and `soundBinding`. |
+| `assetManifests` | no | Relative paths to local FrilAssets-compatible manifest JSON files (`manifest:<id>`). |
+| `captions` | no | Explicit chronological captions `{ text, startSeconds, endSeconds, sceneId? }`. |
+| `captionsConfig` | no | `{ enabled, position, maxCharsPerLine, fontSizeScale, backgroundColor, textColor, safeMarginRatio }`. |
+| `audio` | no | Track mixing controls (`narrationVolume`, `backgroundVolume`, `sfxVolume`, mute flags, `sfxEnabled`, `masterGain`, `clipGuard`). |
+| `music` | no | Background music file, `gain`, `duckGain`, attack/release/fade seconds, `startOffsetSeconds`, `endTrimSeconds`, `loop`, `muted`, required `license`. |
+| `metadata` | no | `{ description, author, tags, createdAt, aspectRatio, custom }`. |
+| `sources`, `attribution` | no | Project-level citation URLs (metadata only; never fetched) and attribution strings. |
 
-## Scene fields
+## Scene Layouts
 
-Each scene has a unique `id`, a supported `layout`, and non-empty `text`. Layouts are `headline`, `highlight`, `card`, `warning`, `code`, `comparison`, `image`, or `plain`. Optional `body`, `label`, `left`, `right`, and `code` fields supply the corresponding reusable layout content.
+Supported `layout` values:
+- Core text/narrative: `title`, `headline`, `text`, `plain`, `highlight`, `card`, `warning`, `code`, `comparison`, `quote`, `outro`
+- Media: `image`, `image-with-text`
+- Data visualization: `chart` (requires `chart` payload with `kind: 'bar' | 'line' | 'counter' | 'comparison'`)
 
-`durationSeconds` is the minimum scene duration. A scene with no narration audio must set it. A narrated scene may omit it; its scene duration is the measured audio duration. If both are present, the longer of the audio and requested hold duration is used. Every duration is rounded up to a whole frame with `ceil(seconds × fps)`, so audio is not clipped by rounding.
+Optional per-scene attachments:
+- `character`: Custom local image/SVG asset or `{ "builtin": "vector-presenter", "pose": "...", "expression": "..." }`.
+- `transition`: `{ "type": "cut" | "fade" | "slide-left" | "slide-up", "durationSeconds": 0.35 }`.
+- `motion`: `{ "preset": "...", "durationSeconds": 0.8, "delaySeconds": 0, "easing": "power3.out", "direction": "up", "intensity": 1, "distance": 56 }`.
+- `sounds`: Explicit scene-relative audio clips with `offsetSeconds`, `gain`, `enabled`, `fadeInSeconds`, `fadeOutSeconds`, `startOffsetSeconds`, `endTrimSeconds`.
+- `soundTriggers`: Semantic Asset Sound Binding triggers (`assetId` or inline `binding`, `cue`, `atSeconds` or `atFrame`, `playbackRate`, `repeat`, `volume`, `overrideAudio`, `enabled`).
 
-`narration` contains `text` plus either a relative local `audio` file or, when explicitly requested, TTS settings such as `voice`, `language` and `rate`. A provider is never inferred from JSON. `license` and `source` record rights and provenance. Narration generation and caching happen before the Remotion bundle is rendered.
+## Path & Timing Rules
 
-`media` contains a local `src`, `type` (`image` or `video`), required `alt` text, optional `fit`, and optional source/license. Supported formats are PNG/JPEG/AVIF/SVG/WebP for images and MP4/MOV/WebM for video. Video media is muted and looped over its scene; audio belongs in narration, music or sound references.
+- All file references must be relative local paths (or `asset:<id>` / `manifest:<id>`). Absolute paths, URLs, `..` traversal segments, and symbolic links are rejected.
+- Positive durations round **up** via `ceil(seconds * fps - 1e-9)` so audio is never clipped by a partial frame.
+- Scene duration is `max(narrationDurationFrames, holdDurationFrames)`.
 
-`sounds` is an optional array of local audio references. Each sound has a semantic `id`, `audio` path, optional scene-relative `offsetSeconds`, gain and source/license. Offsets are converted to frames at the project's FPS. Disabled or absent sounds do not create tracks.
+## Schema Versioning Policy
 
-`animation` chooses one of `fade-up`, `scale-in`, `slide-left`, `fade` or `none`. GSAP remains the only motion authoring engine.
-
-All asset paths are local and relative to the JSON file. URLs in `sources` are metadata citations only; the renderer does not fetch them. Symlinked assets and unsupported extensions fail preflight. The CLI verifies local files and their container metadata before rendering.
-
-## Caption timing
-
-Explicit project captions use seconds and are rounded to frame boundaries. They must remain inside the project timeline; if a `sceneId` is present, the cue must fit that scene. When the project has no `captions` field, one dialogue-level cue is generated per prepared narration scene. Its start is the scene start frame and its end is the measured narration end frame. This does not claim word-level alignment.
-
-`@remotion/captions` supplies SRT parse and serialize utilities. `importSrt()` and `exportSrt()` are exported from `src/pipeline/index.ts`. An optional `CaptionAlignmentProvider` can receive a prepared local audio path, transcript and language during preparation and return phrase or word cues relative to that scene. Pass it explicitly to `prepareProject`; the renderer does not call it. SRT output can therefore be reviewed or replaced with timestamps from a separately licensed/aligned transcript provider.
-
-## License metadata
-
-The preflight emits warnings when media, narration or sound has neither an explicit `license` nor `source.license`. It requires a license string for background music and local fonts. These checks confirm metadata is present; they cannot confirm that a license covers a particular use. Store creator, source URL and attribution requirements alongside the project where applicable.
-
-## Versioning and migration
-
-Schema version 1 has no migration from a prior project format. A future incompatible shape must use a new `schemaVersion` and an explicit converter that preserves source references, timing, attribution and license fields. Do not silently rewrite existing JSON or infer a provider from a text-only narration scene.
+- Backward-compatible additions (new optional fields, new scene layouts, new motion presets) remain in `schemaVersion: 1`.
+- Breaking structural or semantic changes MUST increment `schemaVersion` and provide an explicit migration function that preserves timing, assets, and license metadata without silently mutating user files.

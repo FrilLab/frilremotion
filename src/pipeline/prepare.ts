@@ -2,12 +2,29 @@ import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {copyFile, lstat, mkdir, readFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
-import {basename, extname, join, resolve} from 'node:path';
+import {basename, join, resolve} from 'node:path';
 import type {Caption} from '@remotion/captions';
-import {assertCaptionBounds, type CaptionAlignmentProvider} from './captions';
-import {framesToMilliseconds, ProjectValidationError, secondsToFrames, validateProject} from './project';
-import type {PreparedProject, PreparedScene, ProjectMedia, VideoProject} from './project';
+import {createProjectAssetResolver, type AssetKind} from './assets';
+import {assertCaptionBounds, estimateSceneCaptions, type CaptionAlignmentProvider} from './captions';
+import {
+  framesToMilliseconds,
+  ProjectValidationError,
+  secondsToFrames,
+  validateProject,
+} from './project';
+import type {
+  CaptionTimingSource,
+  PreparedProject,
+  PreparedScene,
+  PreparedSound,
+  ProjectMedia,
+  SceneCharacter,
+  SourceAttribution,
+  VideoProject,
+} from './project';
+import {compileSceneSoundTriggers} from './sound-binding';
 import {synthesizeCached, type SpeechProvider} from './speech';
+import {compileTimeline} from './timeline';
 
 export type PrepareOptions = {
   publicDir: string;
@@ -16,14 +33,20 @@ export type PrepareOptions = {
   alignmentProvider?: CaptionAlignmentProvider;
   maxTtsCharacters?: number;
   maxInputBytes?: number;
+  /** Build-time SFX inclusion flag; false skips staging/copying sound effect files. */
+  includeSfx?: boolean;
+  /** When true, splits long narration captions into estimated chunks instead of single scene cues. */
+  estimateSubtitleChunks?: boolean;
   signal?: AbortSignal;
 };
 
-export type PreparedResult = {project: PreparedProject; warnings: string[]; copiedBytes: number};
+export type PreparedResult = {
+  project: PreparedProject;
+  warnings: string[];
+  copiedBytes: number;
+  stagedFiles: string[];
+};
 
-const audioExtensions = new Set(['.aac', '.flac', '.m4a', '.mp3', '.ogg', '.wav']);
-const imageExtensions = new Set(['.avif', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
-const videoExtensions = new Set(['.mp4', '.mov', '.webm']);
 const isErrno = (error: unknown, code: string): boolean => (error as NodeJS.ErrnoException).code === code;
 
 const hashFile = (path: string): Promise<string> => new Promise((resolveHash, reject) => {
@@ -34,7 +57,7 @@ const hashFile = (path: string): Promise<string> => new Promise((resolveHash, re
   stream.on('end', () => resolveHash(hash.digest('hex')));
 });
 
-const runFfprobe = async (path: string, streamType: 'audio' | 'video'): Promise<Record<string, unknown>> => {
+export const runFfprobe = async (path: string, streamType: 'audio' | 'video'): Promise<Record<string, unknown>> => {
   const args = [
     '-v', 'error',
     '-select_streams', streamType === 'audio' ? 'a:0' : 'v:0',
@@ -91,11 +114,13 @@ export const prepareProject = async (
 ): Promise<PreparedResult> => {
   const project = validateProject(inputProject);
   const projectDirectory = resolve(projectPath, '..');
+  const resolver = await createProjectAssetResolver(project, projectDirectory);
   const warnings: string[] = [];
   const staged = new Map<string, {src: string; sourcePath: string; byteLength: number}>();
   const probedDurations = new Map<string, number>();
   let copiedBytes = 0;
   const maxInputBytes = options.maxInputBytes ?? 1024 * 1024 * 1024;
+  const sfxEnabled = options.includeSfx ?? (project.audio?.sfxEnabled !== false);
   await mkdir(join(options.publicDir, 'assets'), {recursive: true});
 
   const stageAbsolute = async (sourcePath: string, label: string): Promise<string> => {
@@ -105,7 +130,9 @@ export const prepareProject = async (
       if (isErrno(error, 'ENOENT')) throw new Error(`Missing local asset: ${label}`);
       throw error;
     });
-    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`Asset must be a regular local file (symbolic links are rejected): ${label}`);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      throw new Error(`Asset must be a regular local file (symbolic links are rejected): ${label}`);
+    }
     if (copiedBytes + stat.size > maxInputBytes) {
       throw new Error(`Project assets exceed the ${Math.round(maxInputBytes / (1024 * 1024))} MB input limit`);
     }
@@ -119,104 +146,253 @@ export const prepareProject = async (
     return relative;
   };
 
-  const stageLocal = async (reference: string, expected: 'audio' | 'image' | 'video' | 'font', label: string): Promise<string> => {
-    const sourcePath = resolve(projectDirectory, reference);
-    const extension = extname(sourcePath).toLowerCase();
-    const allowed = expected === 'audio' ? audioExtensions : expected === 'image' ? imageExtensions : expected === 'video' ? videoExtensions : new Set(['.woff', '.woff2', '.ttf', '.otf']);
-    if (!allowed.has(extension)) throw new Error(`${label} uses unsupported ${expected} extension ${extension || '(none)'}`);
-    const relative = await stageAbsolute(sourcePath, label);
+  const stageLocal = async (
+    reference: string,
+    expected: AssetKind,
+    label: string,
+  ): Promise<{src: string; license?: string; source?: SourceAttribution}> => {
+    const resolvedAsset = await resolver.resolve(reference, expected, label);
+    const relative = await stageAbsolute(resolvedAsset.absolutePath, label);
     if (expected === 'audio' || expected === 'video') {
-      const metadata = await runFfprobe(sourcePath, expected);
+      const metadata = await runFfprobe(resolvedAsset.absolutePath, expected);
       if (expected === 'audio') probedDurations.set(relative, Number(metadata.durationSeconds));
     }
-    return relative;
+    return {src: relative, license: resolvedAsset.license, source: resolvedAsset.source};
   };
 
-  const preparedScenes: PreparedScene[] = [];
-  let timelineFrames = 0;
+  // First pass: stage visual/narration assets and probe narration durations.
+  const intermediateScenes: Array<{
+    scene: VideoProject['scenes'][number];
+    media?: ProjectMedia;
+    character?: SceneCharacter;
+    narration?: NonNullable<VideoProject['scenes'][number]['narration']> & {audio: string};
+    narrationDurationSeconds?: number;
+  }> = [];
+
   for (const scene of project.scenes) {
     if (options.signal?.aborted) throw new Error('Project preparation cancelled');
-    const media: ProjectMedia | undefined = scene.media ? {
-      ...scene.media,
-      src: await stageLocal(scene.media.src, scene.media.type, `scene ${scene.id} media`),
-    } : undefined;
-    if (scene.media && !scene.media.license && !scene.media.source?.license) {
-      warnings.push(`Scene ${scene.id}: media has no license metadata`);
+
+    let media: ProjectMedia | undefined;
+    if (scene.media) {
+      const stagedMedia = await stageLocal(scene.media.src, scene.media.type, `scene ${scene.id} media`);
+      const license = scene.media.license ?? stagedMedia.license;
+      const source = scene.media.source ?? stagedMedia.source;
+      media = {
+        ...scene.media,
+        src: stagedMedia.src,
+        ...(license ? {license} : {}),
+        ...(source ? {source} : {}),
+      };
+      if (!license && !source?.license) {
+        warnings.push(`Scene ${scene.id}: media has no license metadata`);
+      }
     }
 
-    const sounds = await Promise.all((scene.sounds ?? []).map(async (sound) => {
-      if (!sound.license && !sound.source?.license) warnings.push(`Scene ${scene.id} sound ${sound.id}: no license metadata`);
-      return {...sound, audio: await stageLocal(sound.audio, 'audio', `scene ${scene.id} sound ${sound.id}`)};
-    }));
+    let character: SceneCharacter | undefined;
+    if (scene.character) {
+      if (scene.character.asset) {
+        const stagedChar = await stageLocal(scene.character.asset, 'image', `scene ${scene.id} character`);
+        const license = scene.character.license ?? stagedChar.license;
+        const source = scene.character.source ?? stagedChar.source;
+        character = {
+          ...scene.character,
+          asset: stagedChar.src,
+          ...(license ? {license} : {}),
+          ...(source ? {source} : {}),
+        };
+        if (!license && !source?.license) warnings.push(`Scene ${scene.id}: character asset has no license metadata`);
+      } else {
+        character = {...scene.character};
+      }
+    }
 
-    let narration = scene.narration;
-    let audioDurationSeconds: number | undefined;
-    if (narration) {
-      if (narration.audio) {
-        const audio = await stageLocal(narration.audio, 'audio', `scene ${scene.id} narration`);
-        audioDurationSeconds = probedDurations.get(audio);
-        narration = {...narration, audio};
+    let narration: (NonNullable<VideoProject['scenes'][number]['narration']> & {audio: string}) | undefined;
+    let narrationDurationSeconds: number | undefined;
+    if (scene.narration) {
+      if (scene.narration.audio) {
+        const stagedAudio = await stageLocal(scene.narration.audio, 'audio', `scene ${scene.id} narration`);
+        narrationDurationSeconds = probedDurations.get(stagedAudio.src);
+        const license = scene.narration.license ?? stagedAudio.license;
+        const source = scene.narration.source ?? stagedAudio.source;
+        narration = {
+          ...scene.narration,
+          audio: stagedAudio.src,
+          ...(license ? {license} : {}),
+          ...(source ? {source} : {}),
+        };
       } else if (options.speechProvider) {
         const cached = await synthesizeCached(options.speechProvider, {
-          text: narration.text,
-          language: narration.language ?? project.language,
-          voice: narration.voice,
-          rate: narration.rate,
+          text: scene.narration.text,
+          language: scene.narration.language ?? project.language,
+          voice: scene.narration.voice,
+          rate: scene.narration.rate,
         }, {
           cacheDirectory: options.cacheDirectory,
           maxCharacters: options.maxTtsCharacters,
           signal: options.signal,
         });
+        if (cached.isMock) {
+          warnings.push(`Scene ${scene.id}: narration generated by mock TTS provider (synthetic audio, not real speech)`);
+        }
         const audio = await stageAbsolute(cached.path, `cached narration for ${scene.id}`);
         const probed = probedDurations.get(audio) ?? Number((await runFfprobe(cached.path, 'audio')).durationSeconds);
-        audioDurationSeconds = cached.durationSeconds ?? probed;
+        narrationDurationSeconds = cached.durationSeconds ?? probed;
         narration = {
-          ...narration,
+          ...scene.narration,
           audio,
-          license: narration.license ?? `Provider terms apply: ${options.speechProvider.termsUrl}`,
-          source: narration.source ?? {title: `Speech generated by ${options.speechProvider.id}`, url: options.speechProvider.termsUrl, license: options.speechProvider.termsUrl},
+          license: scene.narration.license ?? `Provider terms apply: ${options.speechProvider.termsUrl}`,
+          source: scene.narration.source ?? {
+            title: `Speech generated by ${options.speechProvider.id}`,
+            ...(options.speechProvider.termsUrl.startsWith('http') ? {url: options.speechProvider.termsUrl} : {}),
+            license: options.speechProvider.termsUrl,
+          },
         };
       } else {
         throw new Error(`Scene ${scene.id} has narration text but no prepared audio. Add narration.audio or explicitly select a TTS provider.`);
       }
-      if (!narration.license && !narration.source?.license) warnings.push(`Scene ${scene.id} narration has no license metadata`);
+      if (!narration.license && !narration.source?.license) {
+        warnings.push(`Scene ${scene.id} narration has no license metadata`);
+      }
     }
-    const audioFrames = narration && audioDurationSeconds !== undefined
-      ? secondsToFrames(audioDurationSeconds, project.output.fps)
-      : 0;
-    if (narration && !narration.audio) throw new Error(`Scene ${scene.id} narration audio was not prepared`);
-    const holdFrames = scene.durationSeconds === undefined ? 0 : secondsToFrames(scene.durationSeconds, project.output.fps);
-    const durationInFrames = Math.max(audioFrames, holdFrames);
-    if (durationInFrames <= 0) throw new Error(`Scene ${scene.id} has neither a positive duration nor prepared narration audio`);
-    const preparedNarration = narration ? {
-      ...narration,
-      audio: narration.audio as string,
-      durationInFrames: audioFrames,
-    } : undefined;
-    const {narration: _sourceNarration, ...sceneWithoutNarration} = scene;
 
-    preparedScenes.push({
-      ...sceneWithoutNarration,
-      ...(media ? {media} : {}),
-      ...(sounds.length > 0 ? {sounds} : {}),
-      ...(preparedNarration ? {narration: preparedNarration} : {}),
-      startFrame: timelineFrames,
-      durationInFrames,
+    intermediateScenes.push({
+      scene,
+      media,
+      character,
+      narration,
+      narrationDurationSeconds,
     });
-    timelineFrames += durationInFrames;
-    if (timelineFrames > project.output.fps * 600) throw new Error('Project duration exceeds the 10 minute safety limit');
   }
 
-  const music = project.music ? {
-    ...project.music,
-    audio: await stageLocal(project.music.audio, 'audio', 'background music'),
-  } : undefined;
-  const font = project.theme?.font ? {
-    ...project.theme.font,
-    src: await stageLocal(project.theme.font.src, 'font', 'project font'),
-  } : undefined;
+  // Compile deterministic frame timeline via Timeline Core.
+  const timeline = compileTimeline({
+    fps: project.output.fps,
+    scenes: intermediateScenes.map((entry) => ({
+      id: entry.scene.id,
+      durationSeconds: entry.scene.durationSeconds,
+      narrationDurationSeconds: entry.narrationDurationSeconds,
+      transition: entry.scene.transition,
+      motion: entry.scene.motion,
+    })),
+    maxDurationSeconds: 600,
+  });
+
+  // Second pass: stage enabled SFX and sound-binding cues (build-time exclusion skips disabled SFX files).
+  const preparedScenes: PreparedScene[] = [];
+  for (let i = 0; i < intermediateScenes.length; i++) {
+    const entry = intermediateScenes[i];
+    const compiledScene = timeline.scenes[i];
+    const scene = entry.scene;
+    const preparedSounds: PreparedSound[] = [];
+
+    if (sfxEnabled) {
+      if (scene.transition?.sound) {
+        const stagedTransitionSound = await stageLocal(
+          scene.transition.sound,
+          'audio',
+          `scene ${scene.id} transition sound`,
+        );
+        const license = scene.transition.soundLicense ?? stagedTransitionSound.license;
+        const source = stagedTransitionSound.source;
+        if (!license && !source?.license) warnings.push(`Scene ${scene.id} transition sound: no license metadata`);
+        const probedDur = probedDurations.get(stagedTransitionSound.src);
+        preparedSounds.push({
+          id: `${scene.id}-transition`,
+          audio: stagedTransitionSound.src,
+          offsetSeconds: 0,
+          startFrame: 0,
+          gain: scene.transition.soundGain ?? 0.6,
+          enabled: true,
+          ...(probedDur ? {durationInFrames: secondsToFrames(probedDur, project.output.fps)} : {}),
+          ...(license ? {license} : {}),
+          ...(source ? {source} : {}),
+        });
+      }
+
+      for (const sound of scene.sounds ?? []) {
+        if (sound.enabled === false) continue;
+        const stagedSound = await stageLocal(sound.audio, 'audio', `scene ${scene.id} sound ${sound.id}`);
+        const license = sound.license ?? stagedSound.license;
+        const source = sound.source ?? stagedSound.source;
+        if (!license && !source?.license) warnings.push(`Scene ${scene.id} sound ${sound.id}: no license metadata`);
+        const startFrame = secondsToFrames(sound.offsetSeconds ?? 0, project.output.fps, 'round');
+        const probedDur = probedDurations.get(stagedSound.src);
+        preparedSounds.push({
+          ...sound,
+          audio: stagedSound.src,
+          startFrame,
+          ...(probedDur ? {durationInFrames: secondsToFrames(probedDur, project.output.fps)} : {}),
+          ...(license ? {license} : {}),
+          ...(source ? {source} : {}),
+        });
+      }
+
+      const boundSounds = compileSceneSoundTriggers({
+        projectId: project.projectId,
+        scene,
+        fps: project.output.fps,
+        sceneDurationInFrames: compiledScene.durationInFrames,
+        resolver,
+        sfxEnabled,
+      });
+      for (const bound of boundSounds) {
+        const stagedBound = await stageLocal(bound.audio, 'audio', `scene ${scene.id} cue ${bound.cueId}`);
+        const license = bound.license ?? stagedBound.license;
+        const source = bound.source ?? stagedBound.source;
+        if (!license && !source?.license) warnings.push(`Scene ${scene.id} sound cue ${bound.cueId}: no license metadata`);
+        const probedDur = probedDurations.get(stagedBound.src);
+        preparedSounds.push({
+          ...bound,
+          audio: stagedBound.src,
+          ...(probedDur ? {durationInFrames: secondsToFrames(probedDur, project.output.fps)} : {}),
+          ...(bound.selectedVariation ? {resolvedVariation: bound.selectedVariation} : {}),
+          ...(license ? {license} : {}),
+          ...(source ? {source} : {}),
+        });
+      }
+    }
+
+    const audioFrames = entry.narration && entry.narrationDurationSeconds !== undefined
+      ? secondsToFrames(entry.narrationDurationSeconds, project.output.fps)
+      : 0;
+    const narrationOffsetFrames = entry.narration ? compiledScene.transitionOverlapFrames : 0;
+    const preparedNarration = entry.narration
+      ? {
+          ...entry.narration,
+          ...(narrationOffsetFrames > 0 ? {startOffsetFrames: narrationOffsetFrames} : {}),
+          durationInFrames: audioFrames,
+        }
+      : undefined;
+    const {narration: _sourceNarration, sounds: _sourceSounds, character: _sourceChar, ...sceneRest} = scene;
+
+    preparedScenes.push({
+      ...sceneRest,
+      ...(entry.media ? {media: entry.media} : {}),
+      ...(entry.character ? {character: entry.character} : {}),
+      ...(preparedSounds.length > 0 ? {sounds: preparedSounds} : {}),
+      ...(preparedNarration ? {narration: preparedNarration} : {}),
+      startFrame: compiledScene.startFrame,
+      durationInFrames: compiledScene.durationInFrames,
+      ...(compiledScene.transitionOverlapFrames > 0 ? {transitionOverlapFrames: compiledScene.transitionOverlapFrames} : {}),
+    });
+  }
+
+  const timelineFrames = timeline.totalDurationInFrames;
+  const music = project.music && !project.music.muted && !project.audio?.backgroundMuted
+    ? {
+        ...project.music,
+        audio: (await stageLocal(project.music.audio, 'audio', 'background music')).src,
+      }
+    : undefined;
+  const font = project.theme?.font
+    ? {
+        ...project.theme.font,
+        src: (await stageLocal(project.theme.font.src, 'font', 'project font')).src,
+      }
+    : undefined;
 
   let captions: Caption[];
+  let captionTimingSource: CaptionTimingSource;
   if (project.captions) {
     const sceneById = new Map(preparedScenes.map((scene) => [scene.id, scene]));
     captions = project.captions.map((caption, index) => {
@@ -229,8 +405,15 @@ export const prepareProject = async (
           throw new Error(`Caption ${index + 1} falls outside scene ${caption.sceneId}`);
         }
       }
-      return {text: caption.text, startMs: framesToMilliseconds(startFrame, project.output.fps), endMs: framesToMilliseconds(endFrame, project.output.fps), timestampMs: null, confidence: null};
+      return {
+        text: caption.text,
+        startMs: framesToMilliseconds(startFrame, project.output.fps),
+        endMs: framesToMilliseconds(endFrame, project.output.fps),
+        timestampMs: null,
+        confidence: null,
+      };
     });
+    captionTimingSource = 'explicit';
   } else if (options.alignmentProvider) {
     captions = [];
     for (const scene of preparedScenes) {
@@ -243,20 +426,36 @@ export const prepareProject = async (
         language: scene.narration.language ?? project.language,
       }, options.signal);
       assertCaptionBounds(aligned, sceneDurationMs);
+      const narrationStartFrame = scene.startFrame + (scene.narration.startOffsetFrames ?? 0);
       captions.push(...aligned.map((caption) => ({
         ...caption,
-        startMs: caption.startMs + framesToMilliseconds(scene.startFrame, project.output.fps),
-        endMs: caption.endMs + framesToMilliseconds(scene.startFrame, project.output.fps),
+        startMs: caption.startMs + framesToMilliseconds(narrationStartFrame, project.output.fps),
+        endMs: caption.endMs + framesToMilliseconds(narrationStartFrame, project.output.fps),
       })));
     }
+    captionTimingSource = 'provider';
+  } else if (options.estimateSubtitleChunks) {
+    captions = preparedScenes.flatMap((scene) => {
+      if (!scene.narration) return [];
+      const narrationStartFrame = scene.startFrame + (scene.narration.startOffsetFrames ?? 0);
+      const startMs = framesToMilliseconds(narrationStartFrame, project.output.fps);
+      const endMs = framesToMilliseconds(Math.min(timelineFrames, narrationStartFrame + scene.narration.durationInFrames), project.output.fps);
+      return estimateSceneCaptions(scene.narration.text, startMs, endMs, project.captionsConfig?.maxCharsPerLine ?? 28).captions;
+    });
+    captionTimingSource = 'estimated';
   } else {
-    captions = preparedScenes.flatMap((scene) => scene.narration ? [{
-      text: scene.narration.text,
-      startMs: framesToMilliseconds(scene.startFrame, project.output.fps),
-      endMs: framesToMilliseconds(Math.min(timelineFrames, scene.startFrame + scene.narration.durationInFrames), project.output.fps),
-      timestampMs: null,
-      confidence: null,
-    }] : []);
+    captions = preparedScenes.flatMap((scene) => {
+      if (!scene.narration) return [];
+      const narrationStartFrame = scene.startFrame + (scene.narration.startOffsetFrames ?? 0);
+      return [{
+        text: scene.narration.text,
+        startMs: framesToMilliseconds(narrationStartFrame, project.output.fps),
+        endMs: framesToMilliseconds(Math.min(timelineFrames, narrationStartFrame + scene.narration.durationInFrames), project.output.fps),
+        timestampMs: null,
+        confidence: null,
+      }];
+    });
+    captionTimingSource = 'measured-scene';
   }
   assertCaptionBounds(captions, framesToMilliseconds(timelineFrames, project.output.fps));
 
@@ -266,7 +465,13 @@ export const prepareProject = async (
     scenes: preparedScenes,
     durationInFrames: timelineFrames,
     captions,
+    captionTimingSource,
     ...(music ? {music} : {}),
   };
-  return {project: preparedProject, warnings, copiedBytes};
+  return {
+    project: preparedProject,
+    warnings,
+    copiedBytes,
+    stagedFiles: [...staged.values()].map((entry) => entry.src),
+  };
 };

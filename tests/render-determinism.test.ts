@@ -130,3 +130,61 @@ test('batch rendering succeeds when TMPDIR, TEMP and TMP are unset', {timeout: 1
     assert.ok((await stat(join(outputDir, 'batch-b.mp4'))).size > 0);
   }, process.env.TMPDIR ?? '/tmp');
 });
+
+test('CLI generates PNG/JPEG thumbnails by timestamp and animated GIFs, and --no-sfx preserves visual parity', {timeout: 180_000}, async () => {
+  await withTemporaryWorkspace(async (workspace) => {
+    const tsxBin = join(process.cwd(), 'node_modules/.bin/tsx');
+    const cli = join(process.cwd(), 'scripts/video.ts');
+    const projectPath = join(workspace, 'project.json');
+    const svgPath = join(workspace, 'card.svg');
+    const wavPath = join(workspace, 'cue.wav');
+    await writeFile(svgPath, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#38bdf8"/></svg>', 'utf8');
+    await execFileAsync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=520:duration=0.2', '-c:a', 'pcm_s16le', '-y', wavPath]);
+    await writeFile(projectPath, JSON.stringify({
+      schemaVersion: 1,
+      projectId: 'cli-render-fixture',
+      title: 'CLI Fixture',
+      language: 'en',
+      output: {width: 360, height: 450, fps: 30},
+      assets: {
+        card: {
+          src: 'card.svg',
+          type: 'svg',
+          license: 'MIT',
+          soundBinding: {
+            schemaVersion: 1,
+            assetId: 'card',
+            cues: {open: {audio: 'cue.wav', offsetSeconds: 0.1, gain: 0.5, license: 'MIT'}},
+          },
+        },
+      },
+      scenes: [{
+        id: 'scene-1',
+        layout: 'image-with-text',
+        text: 'Thumbnail and GIF test',
+        durationSeconds: 2,
+        media: {src: 'asset:card', type: 'image', alt: 'Fixture card', fit: 'contain'},
+        soundTriggers: [{assetId: 'card', cue: 'open', atSeconds: 0.1}],
+        animation: 'scale-in',
+      }],
+    }), 'utf8');
+
+    const pngOn = join(workspace, 'thumb-on.png');
+    const pngOff = join(workspace, 'thumb-off.png');
+    const jpgOut = join(workspace, 'thumb.jpg');
+    const gifOut = join(workspace, 'preview.gif');
+
+    await execFileAsync(tsxBin, [cli, 'thumbnail', projectPath, '--timestamp', '1.0', '--width', '360', '--output', pngOn, '--overwrite']);
+    await execFileAsync(tsxBin, [cli, 'thumbnail', projectPath, '--timestamp', '1.0', '--width', '360', '--no-sfx', '--output', pngOff, '--overwrite']);
+    await execFileAsync(tsxBin, [cli, 'thumbnail', projectPath, '--frame', '20', '--width', '360', '--output', jpgOut, '--overwrite']);
+    await execFileAsync(tsxBin, [cli, 'gif', projectPath, '--start-frame', '0', '--end-frame', '24', '--fps', '8', '--width', '320', '--concurrency', '1', '--output', gifOut, '--overwrite']);
+
+    assert.ok((await stat(pngOn)).size > 0);
+    assert.equal(await digest(pngOn), await digest(pngOff), '--no-sfx must not alter rendered visual frames');
+    assert.ok((await stat(jpgOut)).size > 0);
+    assert.ok((await stat(gifOut)).size > 0);
+    // Verify GIF magic header (GIF89a / GIF87a)
+    const gifHeader = (await readFile(gifOut)).subarray(0, 6).toString('ascii');
+    assert.match(gifHeader, /^GIF8[79]a$/);
+  }, process.env.TMPDIR ?? '/tmp');
+});
