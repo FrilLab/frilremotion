@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "projectId": "product-intro-square-ko",
+  "title": "FrilRemotion 제품 소개 (1:1 데모)",
+  "language": "ko-KR",
+  "output": {
+    "width": 1080,
+    "height": 1080,
+    "fps": 30
+  },
+  "theme": {
+    "background": "#0c1222",
+    "foreground": "#f8fafc",
+    "accent": "#62e6c5",
+    "secondaryAccent": "#38bdf8"
+  },
+  "assetManifests": ["assets/manifest.json"],
+  "scenes": [
+    {
+      "id": "hero",
+      "layout": "image-with-text",
+      "label": "1:1 PRODUCT INTRO",
+      "text": "데이터로 조립하는\n결정적 영상 코어",
+      "body": "JSON 프로젝트 하나로 MP4, 썸네일, GIF, 자막까지 재현 가능하게 생성합니다.",
+      "durationSeconds": 4,
+      "media": {
+        "src": "manifest:product-diagram",
+        "type": "image",
+        "alt": "FrilRemotion 모듈 아키텍처 다이어그램",
+        "fit": "contain"
+      },
+      "soundTriggers": [
+        {"assetId": "product-diagram", "cue": "appear", "atSeconds": 0.1, "repeat": 2, "repeatIntervalSeconds": 1.2}
+      ],
+      "animation": "card-enter"
+    },
+    {
+      "id": "compare",
+      "layout": "comparison",
+      "label": "워크플로 비교",
+      "text": "수동 타임라인 편집 vs\n데이터 중심 제작",
+      "leftLabel": "기존 방식",
+      "left": "매 회차마다 수동으로\n자막·모션·효과음을\n반복 배치",
+      "rightLabel": "FrilRemotion",
+      "right": "검증된 JSON + 캐시로\n동일 프레임 재현과\n일괄 렌더링 자동화",
+      "durationSeconds": 4.5,
+      "animation": "scale-in"
+    },
+    {
+      "id": "cli",
+      "layout": "code",
+      "label": "QUICK START",
+      "text": "단 두 줄로 검증하고 렌더링",
+      "code": "npm run video:validate -- project.json\nnpm run video:render -- project.json --output out/video.mp4",
+      "durationSeconds": 4,
+      "animation": "fade-up"
+    },
+    {
+      "id": "outro",
+      "layout": "outro",
+      "text": "지금 바로 시작하세요",
+      "cta": "MIT Open Source Core",
+      "durationSeconds": 3.5,
+      "animation": "fade-in"
+    }
+  ],
+  "metadata": {
+    "description": "1:1 정사각형 제품 소개 및 매니페스트/사운드 바인딩 데모",
+    "aspectRatio": "1:1",
+    "tags": ["product", "1:1", "manifest", "sound-binding"]
+  }
+}

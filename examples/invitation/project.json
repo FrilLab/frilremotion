@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "projectId": "invitation-preview-4x5-ko",
+  "title": "모바일 초대장 프리뷰 (독립 실행 데모)",
+  "language": "ko-KR",
+  "output": {
+    "width": 1080,
+    "height": 1350,
+    "fps": 30
+  },
+  "theme": {
+    "background": "#1a1625",
+    "foreground": "#fdf8f6",
+    "accent": "#f59e0b",
+    "secondaryAccent": "#fb7185"
+  },
+  "assets": {
+    "wedding-envelope": {
+      "src": "assets/envelope.svg",
+      "type": "svg",
+      "alt": "왁스 실링이 달린 초대장 봉투 일러스트",
+      "license": "MIT; original FrilRemotion example artwork",
+      "soundBinding": {
+        "schemaVersion": 1,
+        "assetId": "wedding-envelope",
+        "cues": {
+          "open": {
+            "audio": "assets/paper-open.wav",
+            "offsetSeconds": 0.15,
+            "gain": 0.65,
+            "license": "MIT; original synthesized paper-rustle fixture"
+          },
+          "seal": {
+            "audio": "assets/wax-seal.wav",
+            "offsetSeconds": 0.05,
+            "gain": 0.6,
+            "license": "MIT; original synthesized wax-seal chime fixture"
+          }
+        }
+      }
+    }
+  },
+  "audio": {
+    "sfxVolume": 0.9,
+    "sfxEnabled": true,
+    "clipGuard": true
+  },
+  "scenes": [
+    {
+      "id": "envelope-open",
+      "layout": "image-with-text",
+      "label": "INVITATION PREVIEW",
+      "text": "소중한 분을\n초대합니다",
+      "body": "봉투가 열리는 순간에 맞춰 효과음이 프레임 단위로 동기화됩니다. (--no-sfx로 무음 빌드 가능)",
+      "durationSeconds": 4,
+      "media": {
+        "src": "asset:wedding-envelope",
+        "type": "image",
+        "alt": "초대장 봉투 일러스트",
+        "fit": "contain"
+      },
+      "soundTriggers": [
+        {"assetId": "wedding-envelope", "cue": "seal", "atSeconds": 0.1},
+        {"assetId": "wedding-envelope", "cue": "open", "atSeconds": 0.9}
+      ],
+      "animation": "scale-in"
+    },
+    {
+      "id": "details",
+      "layout": "card",
+      "label": "일시 및 장소 (예시)",
+      "text": "2027년 5월 15일 토요일 오후 2시",
+      "body": "가상 예시 장소 · FrilStudio 없이 FrilRemotion 단독으로 렌더링된 초대장 공유 미디어입니다.",
+      "durationSeconds": 4,
+      "transition": {"type": "fade", "durationSeconds": 0.35},
+      "animation": "fade-up"
+    },
+    {
+      "id": "closing",
+      "layout": "outro",
+      "text": "함께 자리해 주시면\n감사하겠습니다",
+      "cta": "4:5 공유용 카드 영상",
+      "durationSeconds": 3.5,
+      "animation": "fade-in"
+    }
+  ],
+  "metadata": {
+    "description": "FrilStudio 연동 없이 단독 실행되는 4:5 초대장 프리뷰 및 Asset Sound Binding 데모",
+    "aspectRatio": "4:5",
+    "tags": ["invitation", "4:5", "sound-binding", "standalone"]
+  }
+}

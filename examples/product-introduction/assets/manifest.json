@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "name": "product-intro-assets",
+  "assets": [
+    {
+      "id": "product-diagram",
+      "path": "product-architecture.svg",
+      "type": "svg",
+      "license": "MIT; original FrilRemotion example artwork",
+      "soundBinding": {
+        "schemaVersion": 1,
+        "assetId": "product-diagram",
+        "cues": {
+          "appear": {
+            "audio": "assets/ui-pop-a.wav",
+            "offsetSeconds": 0.08,
+            "gain": 0.55,
+            "variations": ["assets/ui-pop-b.wav"],
+            "license": "MIT; original synthesized UI cue fixture"
+          }
+        }
+      }
+    }
+  ]
+}

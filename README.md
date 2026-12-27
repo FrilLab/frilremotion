@@ -77,6 +77,8 @@ npm run render:smoke   # Minimal SmokeTest MP4 render
 - [Motion Presets, Scenes & Aspect Ratios](docs/motion-and-scenes.md)
 - [Asset Resolution, Sound Binding & Audio](docs/assets-and-audio.md)
 - [Speech (TTS/STT) & Captions](docs/speech-and-captions.md)
+- [Automation, Integrations & Cloud Readiness](docs/automation-and-cloud.md)
+- [Examples Index](examples/README.md)
 - [ADR 0001: GSAP Frame Clock](docs/adr/0001-gsap-frame-clock.md)
 
 ## Licensing

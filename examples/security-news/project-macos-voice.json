@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "projectId": "security-news-macos-voice-ko",
+  "title": "보안 브리핑 (macOS 한국어 음성 + 전환 효과음)",
+  "language": "ko-KR",
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "theme": {
+    "background": "#08101f",
+    "foreground": "#f5f7ff",
+    "accent": "#38bdf8",
+    "secondaryAccent": "#f59e0b",
+    "fontFamily": "system-ui, \"Apple SD Gothic Neo\", \"Noto Sans KR\", sans-serif"
+  },
+  "assets": {
+    "shield": {
+      "src": "assets/shield-passkey.svg",
+      "type": "svg",
+      "alt": "패스키와 다중 인증 방패 일러스트",
+      "license": "MIT; original FrilRemotion example artwork",
+      "soundBinding": {
+        "schemaVersion": 1,
+        "assetId": "shield",
+        "cues": {
+          "appear": {
+            "audio": "assets/chime.wav",
+            "offsetSeconds": 0.08,
+            "gain": 0.45,
+            "license": "MIT; original synthesized audio fixture"
+          },
+          "alert": {
+            "audio": "assets/alert.wav",
+            "offsetSeconds": 0.12,
+            "gain": 0.4,
+            "license": "MIT; original synthesized audio fixture"
+          }
+        }
+      }
+    },
+    "flow": {
+      "src": "assets/phishing-flow.svg",
+      "type": "svg",
+      "alt": "피싱 링크 검증 및 패스키 차단 흐름도",
+      "license": "MIT; original FrilRemotion example artwork"
+    },
+    "swipe": {
+      "src": "assets/swipe.wav",
+      "type": "audio",
+      "license": "MIT; original synthesized page-swipe transition audio fixture"
+    }
+  },
+  "audio": {
+    "narrationVolume": 1.0,
+    "backgroundVolume": 0.85,
+    "sfxVolume": 0.85,
+    "sfxEnabled": true,
+    "clipGuard": true
+  },
+  "music": {
+    "audio": "assets/bgm-ambient.wav",
+    "gain": 0.16,
+    "duckGain": 0.22,
+    "fadeInSeconds": 0.5,
+    "fadeOutSeconds": 0.8,
+    "loop": true,
+    "license": "MIT; original synthesized ambient drone fixture"
+  },
+  "captionsConfig": {
+    "enabled": true,
+    "position": "bottom",
+    "maxCharsPerLine": 22
+  },
+  "scenes": [
+    {
+      "id": "title",
+      "layout": "title",
+      "label": "가상 사례 · 보안 교육 데모",
+      "text": "가짜 로그인 링크,\n3초 만에 막는 법",
+      "subtitle": "macOS 내장 한국어 음성 + 전환 효과음 데모",
+      "durationSeconds": 1,
+      "narration": {
+        "text": "가짜 로그인 링크, 3초 만에 막는 보안 대응법을 확인해 보세요.",
+        "voice": "Yuna",
+        "rate": 1.0
+      },
+      "media": {
+        "src": "asset:shield",
+        "type": "image",
+        "alt": "패스키와 다중 인증 방패 일러스트",
+        "fit": "contain"
+      },
+      "soundTriggers": [
+        {"assetId": "shield", "cue": "appear", "atSeconds": 0.05}
+      ],
+      "animation": "fade-up"
+    },
+    {
+      "id": "core-summary",
+      "layout": "warning",
+      "label": "핵심 내용",
+      "text": "‘계정 잠금 예정’ 문자,\n링크부터 누르면 위험합니다",
+      "body": "공격자는 공식 화면과 거의 같은 가짜 로그인 페이지를 만들어 비밀번호와 일회용 인증번호를 동시에 가로챕니다.",
+      "durationSeconds": 1,
+      "transition": {"type": "fade", "durationSeconds": 0.3, "sound": "asset:swipe", "soundGain": 0.55},
+      "narration": {
+        "text": "계정이 곧 잠긴다는 긴급 문자의 링크는 가짜 로그인 화면으로 연결될 수 있습니다.",
+        "voice": "Yuna",
+        "rate": 1.0
+      },
+      "soundTriggers": [
+        {"assetId": "shield", "cue": "alert", "atSeconds": 0.25}
+      ],
+      "animation": "card-enter"
+    },
+    {
+      "id": "background",
+      "layout": "image-with-text",
+      "label": "배경 설명",
+      "text": "왜 기존 비밀번호와\nSMS 인증만으로 부족할까?",
+      "body": "실시간 중계형 피싱은 사용자가 입력한 6자리 코드를 즉시 정상 사이트에 전달해 세션을 탈취할 수 있습니다.",
+      "durationSeconds": 1,
+      "transition": {"type": "slide-left", "durationSeconds": 0.35, "sound": "asset:swipe", "soundGain": 0.65},
+      "narration": {
+        "text": "실시간 중계형 피싱은 비밀번호와 SMS 인증번호까지 함께 탈취할 수 있습니다.",
+        "voice": "Yuna",
+        "rate": 1.0
+      },
+      "media": {
+        "src": "asset:flow",
+        "type": "image",
+        "alt": "피싱 링크 검증 및 패스키 차단 흐름도",
+        "fit": "contain"
+      },
+      "animation": "fade-up"
+    },
+    {
+      "id": "response-steps",
+      "layout": "card",
+      "label": "실천 대응 3단계",
+      "text": "지금 바로 적용할 수 있는\n안전한 계정 방어 습관",
+      "bullets": [
+        "1. 문자·메일의 로그인 링크 대신 공식 앱이나 북마크로 직접 접속",
+        "2. 주요 계정에 패스키(FIDO2) 또는 인증 앱 기반 2단계 인증 활성화",
+        "3. 의심 로그인 기록 발견 시 즉시 모든 기기 로그아웃 및 비밀번호 재설정"
+      ],
+      "durationSeconds": 1,
+      "transition": {"type": "fade", "durationSeconds": 0.3, "sound": "asset:swipe", "soundGain": 0.55},
+      "narration": {
+        "text": "공식 앱 직접 접속, 패스키 설정, 의심 세션 로그아웃 세 가지를 습관화하세요.",
+        "voice": "Yuna",
+        "rate": 1.0
+      },
+      "soundTriggers": [
+        {"assetId": "shield", "cue": "appear", "atSeconds": 0.2}
+      ],
+      "animation": "stagger"
+    },
+    {
+      "id": "outro",
+      "layout": "outro",
+      "label": "보안 체크리스트",
+      "text": "링크보다 공식 경로,\n비밀번호보다 패스키",
+      "body": "본 영상은 FrilRemotion 데모용으로 제작된 교육용 가상 시나리오입니다.",
+      "cta": "오늘 내 계정 2FA 점검하기",
+      "durationSeconds": 1,
+      "transition": {"type": "fade", "durationSeconds": 0.3, "sound": "asset:swipe", "soundGain": 0.55},
+      "narration": {
+        "text": "링크보다 공식 경로, 비밀번호보다 패스키로 계정을 안전하게 지키세요.",
+        "voice": "Yuna",
+        "rate": 1.0
+      },
+      "animation": "scale-in"
+    }
+  ],
+  "metadata": {
+    "description": "macOS 내장 한국어 음성(Yuna) + 장면 전환 효과음 + 자동 덕킹 데모 프로젝트",
+    "aspectRatio": "9:16",
+    "tags": ["security", "macos-say", "transition-sfx", "demo"]
+  },
+  "attribution": [
+    "All SVG illustrations and synthetic WAV audio fixtures in this example are original FrilRemotion MIT-licensed demo assets."
+  ]
+}

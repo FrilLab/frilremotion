@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 440" role="img" aria-label="왁스 실링이 달린 청첩장 봉투 일러스트">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="440" rx="28" fill="#1e1b2e"/>
+  <rect x="70" y="96" width="460" height="270" rx="18" fill="url(#paper)" stroke="#d97706" stroke-width="3"/>
+  <path d="M76 106 L300 258 L524 106" fill="none" stroke="#b45309" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M76 356 L236 226 M524 356 L364 226" stroke="#d97706" stroke-width="3" opacity="0.55"/>
+  <circle cx="300" cy="242" r="36" fill="#be123c" stroke="#fda4af" stroke-width="3"/>
+  <text x="300" y="251" text-anchor="middle" fill="#fff1f2" font-size="24" font-family="serif" font-weight="700">M &amp; S</text>
+</svg>

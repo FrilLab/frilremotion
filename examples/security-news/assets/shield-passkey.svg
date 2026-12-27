@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="패스키와 다중 인증 방패 일러스트">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="480" rx="28" fill="url(#bg)"/>
+  <circle cx="320" cy="240" r="170" fill="#10b981" opacity="0.1"/>
+  <circle cx="320" cy="240" r="120" fill="#38bdf8" opacity="0.12"/>
+  <path d="M320 76 L454 128 V238 C454 326 392 386 320 412 C248 386 186 326 186 238 V128 Z" fill="url(#shield)" opacity="0.92"/>
+  <path d="M320 104 L428 146 V236 C428 308 378 358 320 382 C262 358 212 308 212 236 V146 Z" fill="#0f172a" opacity="0.82"/>
+  <circle cx="320" cy="212" r="28" fill="none" stroke="#62e6c5" stroke-width="10"/>
+  <path d="M320 240 V296 M320 272 H346 M320 290 H338" stroke="#62e6c5" stroke-width="10" stroke-linecap="round"/>
+  <rect x="196" y="426" width="248" height="10" rx="5" fill="#38bdf8" opacity="0.45"/>
+</svg>

@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "projectId": "educational-data-explainer-ko",
+  "title": "프레임 기반 영상 자동화 이해하기",
+  "language": "ko-KR",
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30
+  },
+  "theme": {
+    "background": "#0b1324",
+    "foreground": "#f8fafc",
+    "accent": "#62e6c5",
+    "secondaryAccent": "#f59e0b"
+  },
+  "captionsConfig": {
+    "enabled": true,
+    "position": "bottom",
+    "maxCharsPerLine": 36
+  },
+  "scenes": [
+    {
+      "id": "intro",
+      "layout": "title",
+      "label": "16:9 교육용 데모",
+      "text": "프레임 결정성이\n영상 자동화를 바꾸는 이유",
+      "subtitle": "데이터 시각화 · 캐릭터 프레젠터 · 가로형 레이아웃 예시",
+      "durationSeconds": 4,
+      "character": {
+        "builtin": "vector-presenter",
+        "name": "진행자",
+        "position": "right",
+        "pose": "explaining",
+        "expression": "happy",
+        "scale": 1.0
+      },
+      "animation": "fade-up"
+    },
+    {
+      "id": "bar-chart",
+      "layout": "chart",
+      "label": "렌더링 단계 비교",
+      "text": "단계별 처리 시간 분포 (예시)",
+      "durationSeconds": 5,
+      "transition": {"type": "fade", "durationSeconds": 0.3},
+      "chart": {
+        "kind": "bar",
+        "title": "파이프라인 단계별 비중",
+        "unit": "%",
+        "demoData": true,
+        "sourceLabel": "데모 데이터 · 실제 벤치마크 아님",
+        "items": [
+          {"label": "스키마 검증", "value": 8},
+          {"label": "에셋 준비", "value": 17},
+          {"label": "프레임 렌더링", "value": 52},
+          {"label": "MP4 인코딩", "value": 23}
+        ]
+      },
+      "animation": "card-enter"
+    },
+    {
+      "id": "line-chart",
+      "layout": "chart",
+      "label": "캐시 효과 예시",
+      "text": "캐시 적중 시 재준비 시간 감소 (데모)",
+      "durationSeconds": 5,
+      "chart": {
+        "kind": "line",
+        "title": "반복 빌드 준비 시간",
+        "unit": "초",
+        "xLabel": "실행 회차",
+        "yLabel": "소요 시간",
+        "demoData": true,
+        "items": [
+          {"label": "1회차", "value": 12},
+          {"label": "2회차", "value": 4},
+          {"label": "3회차", "value": 2},
+          {"label": "4회차", "value": 2}
+        ]
+      },
+      "animation": "fade-in"
+    },
+    {
+      "id": "quote",
+      "layout": "quote",
+      "text": "동일한 프로젝트 JSON과 동일한 프레임 번호는 언제나 같은 픽셀을 만들어야 합니다.",
+      "quoteAuthor": "FrilRemotion 설계 원칙",
+      "quoteRole": "Deterministic Frame Clock",
+      "durationSeconds": 4,
+      "character": {
+        "builtin": "vector-presenter",
+        "position": "right",
+        "pose": "pointing",
+        "expression": "neutral",
+        "scale": 0.9
+      },
+      "animation": "fade-in"
+    },
+    {
+      "id": "outro",
+      "layout": "outro",
+      "label": "다음 단계",
+      "text": "JSON 하나로\n가로·세로 영상을 동시에",
+      "body": "16:9, 9:16, 1:1, 4:5 반응형 토큰으로 레이아웃을 재구성합니다.",
+      "cta": "docs/architecture.md 살펴보기",
+      "durationSeconds": 4,
+      "animation": "scale-in"
+    }
+  ],
+  "captions": [
+    {"text": "프레임 결정성이 영상 자동화를 안정적으로 만드는 이유를 알아봅니다.", "startSeconds": 0.2, "endSeconds": 3.6, "sceneId": "intro"},
+    {"text": "이 차트는 파이프라인 구조를 설명하기 위한 예시 데모 데이터입니다.", "startSeconds": 4.0, "endSeconds": 8.4, "sceneId": "bar-chart"},
+    {"text": "음성 캐시를 활용하면 반복 렌더링 시 불필요한 API 호출을 줄일 수 있습니다.", "startSeconds": 8.9, "endSeconds": 13.4, "sceneId": "line-chart"},
+    {"text": "같은 입력과 같은 프레임에서 항상 같은 결과가 나와야 신뢰할 수 있습니다.", "startSeconds": 13.9, "endSeconds": 17.4, "sceneId": "quote"},
+    {"text": "하나의 코어로 다양한 비율의 영상을 일관되게 제작해 보세요.", "startSeconds": 17.9, "endSeconds": 21.4, "sceneId": "outro"}
+  ],
+  "metadata": {
+    "description": "16:9 가로형 데이터 시각화 및 캐릭터 데모",
+    "aspectRatio": "16:9",
+    "tags": ["educational", "16:9", "charts", "character"]
+  }
+}
