@@ -654,5 +654,12 @@ test('illustrated layouts are opt-in and need their own visual payload', () => {
   assert.throws(() => validateProject(project({layout: 'trigger-sequence'})), /visual with matching kind/);
   assert.throws(() => validateProject(project({layout: 'step-flow', visual})), /visual with matching kind/);
   assert.throws(() => validateProject(project({layout: 'trigger-sequence', visual: {...visual, cards: []}})), /cards must be a non-empty array/);
+  assert.throws(() => validateProject(project({layout: 'trigger-sequence', visual: {...visual, cards: [{tag: 'T', title: 'Card', tone: 'calm'}]}})), /cards\[0\]\.appearAtSeconds must be a non-negative number/);
+  assert.throws(() => validateProject(project({layout: 'route-comparison', visual: {kind: 'route-comparison', safeRoute: {tag: 'B', title: 'B'}}})), /unsafeRoute must be an object/);
+  for (const [kind, expected] of [
+    ['notification-spotlight', /visual\.sender must be/], ['step-flow', /visual\.steps must be/], ['shield-summary', /visual\.lines must be/],
+  ] as const) {
+    assert.throws(() => validateProject(project({layout: kind, visual: {kind}})), expected);
+  }
   assert.throws(() => validateProject(project({layout: 'trigger-sequence', visual: {...visual, colors: {danger: 'red'}}})), /6-digit hex/);
 });

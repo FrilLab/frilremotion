@@ -592,21 +592,52 @@ const validateCharacter = (character: unknown, path: string, issues: string[]): 
 };
 
 /** Validate untrusted JSON before it is used as renderer props or a filesystem reference. */
-const VISUAL_REQUIREMENTS: Record<SceneVisual['kind'], {texts?: string[]; lists?: string[]; records?: string[]}> = {
-  'notification-spotlight': {texts: ['appName', 'sender', 'messageBody', 'highlightText']},
-  'step-flow': {lists: ['steps']},
-  'trigger-sequence': {lists: ['cards']},
-  'route-comparison': {records: ['unsafeRoute', 'safeRoute']},
-  'shield-summary': {lists: ['lines']},
+type FieldCheck = readonly [accepts: (value: unknown) => boolean, expected: string];
+const REQUIRED_TEXT: FieldCheck = [isText, 'a non-empty string'];
+const REQUIRED_SECONDS: FieldCheck = [(value) => isFiniteNumber(value) && value >= 0, 'a non-negative number'];
+const oneOf = (...values: string[]): FieldCheck => [(value) => values.includes(String(value)), `one of ${values.join(', ')}`];
+
+/** Required fields per illustrated layout: on the visual itself, on nested records, and on every list item. */
+const VISUAL_REQUIREMENTS: Record<SceneVisual['kind'], {
+  fields?: Record<string, FieldCheck>;
+  records?: Record<string, Record<string, FieldCheck>>;
+  lists?: Record<string, Record<string, FieldCheck>>;
+}> = {
+  'notification-spotlight': {
+    fields: {appName: REQUIRED_TEXT, sender: REQUIRED_TEXT, messageBody: REQUIRED_TEXT, highlightText: REQUIRED_TEXT},
+  },
+  'step-flow': {
+    lists: {steps: {
+      id: REQUIRED_TEXT, tag: REQUIRED_TEXT, title: REQUIRED_TEXT,
+      icon: oneOf('message', 'package', 'browser', 'warning', 'lock', 'shield', 'app', 'phone'),
+    }},
+  },
+  'trigger-sequence': {
+    lists: {cards: {tag: REQUIRED_TEXT, title: REQUIRED_TEXT, tone: oneOf('calm', 'urgent', 'safe'), appearAtSeconds: REQUIRED_SECONDS}},
+  },
+  'route-comparison': {
+    records: {unsafeRoute: {tag: REQUIRED_TEXT, title: REQUIRED_TEXT}, safeRoute: {tag: REQUIRED_TEXT, title: REQUIRED_TEXT}},
+  },
+  'shield-summary': {lists: {lines: {text: REQUIRED_TEXT, appearAtSeconds: REQUIRED_SECONDS}}},
 };
 
 const validateVisual = (visual: Record<string, unknown>, path: string, issues: string[]): void => {
-  const {texts = [], lists = [], records = []} = VISUAL_REQUIREMENTS[visual.kind as SceneVisual['kind']];
-  for (const key of texts) if (!isText(visual[key])) issues.push(`${path}.${key} must be a non-empty string`);
-  for (const key of records) if (!isRecord(visual[key])) issues.push(`${path}.${key} must be an object`);
-  for (const key of lists) {
+  const {fields = {}, records = {}, lists = {}} = VISUAL_REQUIREMENTS[visual.kind as SceneVisual['kind']];
+  const checkFields = (value: unknown, checks: Record<string, FieldCheck>, at: string): void => {
+    if (!isRecord(value)) {
+      issues.push(`${at} must be an object`);
+      return;
+    }
+    for (const [key, [accepts, expected]] of Object.entries(checks)) {
+      if (!accepts(value[key])) issues.push(`${at}.${key} must be ${expected}`);
+    }
+  };
+  checkFields(visual, fields, path);
+  for (const [key, checks] of Object.entries(records)) checkFields(visual[key], checks, `${path}.${key}`);
+  for (const [key, checks] of Object.entries(lists)) {
     const list = visual[key];
-    if (!Array.isArray(list) || list.length === 0 || !list.every(isRecord)) issues.push(`${path}.${key} must be a non-empty array of objects`);
+    if (!Array.isArray(list) || list.length === 0) issues.push(`${path}.${key} must be a non-empty array`);
+    else list.forEach((item, index) => checkFields(item, checks, `${path}.${key}[${index}]`));
   }
   if (visual.colors !== undefined) {
     const valid = isRecord(visual.colors) && Object.entries(visual.colors).every(([key, color]) =>
