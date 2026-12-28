@@ -43,7 +43,7 @@ FrilRemotion exposes environment-variable configuration (`resolveCloudRenderEnv(
 - `FRILREMOTION_LOG_FORMAT=json`, `FRILREMOTION_HEADLESS=true`
 
 ### Container Execution
-A ready-to-build [`Dockerfile`](../Dockerfile) installs Node 22, FFmpeg, Noto CJK Korean fonts, and Chromium libraries. Build and run locally (no cloud resources provisioned automatically):
+A ready-to-build [`Dockerfile`](../Dockerfile) installs Node 22, FFmpeg, Noto CJK Korean fonts, Chromium libraries, and pre-installs Remotion's headless browser via `npx remotion browser ensure` so containers can render offline without runtime downloads. Build and run locally (no cloud resources provisioned automatically):
 
 ```sh
 docker build -t frilremotion:local .
