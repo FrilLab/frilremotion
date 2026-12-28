@@ -247,7 +247,12 @@
             "image-with-text",
             "quote",
             "outro",
-            "chart"
+            "chart",
+            "notification-spotlight",
+            "step-flow",
+            "trigger-sequence",
+            "route-comparison",
+            "shield-summary"
           ]
         },
         "text": { "type": "string", "minLength": 1 },
@@ -352,6 +357,21 @@
                   "color": { "type": "string" }
                 }
               }
+            }
+          }
+        },
+        "visual": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": [
+                "notification-spotlight",
+                "step-flow",
+                "trigger-sequence",
+                "route-comparison",
+                "shield-summary"
+              ]
             }
           }
         },

@@ -1,7 +1,8 @@
 import {execFile as execFileCallback} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {mkdir, open, readFile, rename, rm, writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {withTemporaryWorkspace} from './temp';
 
@@ -345,6 +346,174 @@ export class MacOsSaySpeechProvider implements SpeechProvider {
       const audio = await readFile(wavPath);
       return {audio, extension: 'wav'};
     });
+  }
+}
+
+export type SupertonicSpeechProviderOptions = {
+  /** Python executable path containing the `supertonic` package (defaults to `SUPERTONIC_PYTHON_BIN` or `python3`). */
+  pythonBin?: string;
+  /** Local Supertonic model directory (defaults to `SUPERTONIC_CACHE_DIR`). */
+  modelDir?: string;
+  /** Supertonic model identifier (defaults to `SUPERTONIC_MODEL` or `supertonic-3`). */
+  model?: string;
+  /** Default voice style name such as `M1`..`M5` or `F1`..`F5` (defaults to `SUPERTONIC_VOICE` or `M1`). */
+  defaultVoice?: string;
+  /** Optional voice override taking precedence over request.voice. */
+  forcedVoice?: string;
+  /** Diffusion denoising steps (defaults to `SUPERTONIC_STEPS` or 10). */
+  steps?: number;
+  /** Default speech speed when request.rate is omitted (defaults to `SUPERTONIC_SPEED` or 1.05). */
+  defaultSpeed?: number;
+  /** Allow downloading model files if missing from modelDir (default false when modelDir is set). */
+  autoDownload?: boolean;
+  /** Path to the Python bridge script (defaults to `scripts/supertonic_tts.py`). */
+  scriptPath?: string;
+  /** Optional parent directory for transient bridge files (defaults to `FRILREMOTION_TEMP_DIR` or OS temp). */
+  tempParentDirectory?: string;
+};
+
+const defaultSupertonicScriptPath = (): string => {
+  const currentDir = dirname(fileURLToPath(import.meta.url));
+  return resolve(currentDir, '../../scripts/supertonic_tts.py');
+};
+
+const parseBoundedNumber = (raw: string | undefined, fallback: number, min: number, max: number, integer = false): number => {
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max || (integer && !Number.isInteger(parsed))) return fallback;
+  return parsed;
+};
+
+/**
+ * Local ONNX Supertonic TTS provider invoking the configured Python runtime.
+ * Free, offline once model weights are cached locally, zero paid API calls.
+ *
+ * Licenses:
+ * - Supertonic Python SDK & FrilRemotion bridge: MIT
+ * - Supertonic 3 model weights: BigScience Open RAIL-M License
+ */
+export class SupertonicSpeechProvider implements SpeechProvider {
+  readonly id = 'supertonic';
+  readonly engineVersion = 'supertonic-3-local-1';
+  readonly billable = false;
+  readonly termsUrl = 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE';
+
+  private readonly pythonBin: string;
+  private readonly modelDir?: string;
+  private readonly model: string;
+  private readonly defaultVoice: string;
+  private readonly forcedVoice?: string;
+  private readonly steps: number;
+  private readonly defaultSpeed: number;
+  private readonly autoDownload: boolean;
+  private readonly scriptPath: string;
+  private readonly tempParentDirectory?: string;
+
+  constructor(options: SupertonicSpeechProviderOptions = {}) {
+    this.pythonBin = (options.pythonBin ?? process.env.SUPERTONIC_PYTHON_BIN ?? 'python3').trim();
+    const rawModelDir = (options.modelDir ?? process.env.SUPERTONIC_CACHE_DIR ?? '').trim();
+    this.modelDir = rawModelDir || undefined;
+    this.model = (options.model ?? process.env.SUPERTONIC_MODEL ?? 'supertonic-3').trim();
+    this.defaultVoice = (options.defaultVoice ?? process.env.SUPERTONIC_VOICE ?? 'M1').trim();
+    this.forcedVoice = options.forcedVoice?.trim() || undefined;
+    this.steps = options.steps ?? parseBoundedNumber(process.env.SUPERTONIC_STEPS, 10, 1, 50, true);
+    this.defaultSpeed = options.defaultSpeed ?? parseBoundedNumber(process.env.SUPERTONIC_SPEED, 1.05, 0.5, 2.0);
+    this.autoDownload = options.autoDownload ?? /^(1|true|yes)$/i.test(process.env.SUPERTONIC_AUTO_DOWNLOAD ?? '');
+    this.scriptPath = resolve(options.scriptPath ?? process.env.SUPERTONIC_SCRIPT_PATH ?? defaultSupertonicScriptPath());
+    this.tempParentDirectory = options.tempParentDirectory ?? (process.env.FRILREMOTION_TEMP_DIR?.trim() || undefined);
+  }
+
+  resolveVoice(request: SpeechRequest): string {
+    return this.forcedVoice ?? (request.voice?.trim() || this.defaultVoice);
+  }
+
+  resolveModel(request: SpeechRequest): string {
+    return request.model?.trim() || this.model;
+  }
+
+  resolveSpeed(request: SpeechRequest): number {
+    return request.rate ?? this.defaultSpeed;
+  }
+
+  resolveSteps(request: SpeechRequest): number {
+    const optSteps = request.providerOptions?.steps;
+    if (typeof optSteps === 'number' && Number.isInteger(optSteps) && optSteps >= 1 && optSteps <= 50) {
+      return optSteps;
+    }
+    return this.steps;
+  }
+
+  resolveCacheIdentity(request: SpeechRequest): Record<string, string | number | boolean> {
+    return {
+      model: this.resolveModel(request),
+      resolvedVoice: this.resolveVoice(request),
+      speed: Number(this.resolveSpeed(request).toFixed(3)),
+      steps: this.resolveSteps(request),
+    };
+  }
+
+  async synthesize(request: SpeechRequest, signal?: AbortSignal): Promise<SpeechResult> {
+    if (signal?.aborted) throw new Error('TTS request cancelled');
+    const voice = this.resolveVoice(request);
+    const model = this.resolveModel(request);
+    const speed = this.resolveSpeed(request);
+    const steps = this.resolveSteps(request);
+
+    if (this.tempParentDirectory) {
+      await mkdir(this.tempParentDirectory, {recursive: true});
+    }
+
+    return withTemporaryWorkspace(async (dir) => {
+      const textPath = join(dir, 'input.txt');
+      const wavPath = join(dir, 'speech.wav');
+      await writeFile(textPath, request.text, 'utf8');
+
+      const args = [
+        this.scriptPath,
+        '--text-file', textPath,
+        '--output', wavPath,
+        '--lang', request.language,
+        '--voice', voice,
+        '--model', model,
+        '--speed', String(speed),
+        '--steps', String(steps),
+      ];
+      if (this.modelDir) args.push('--model-dir', this.modelDir);
+      if (this.autoDownload) args.push('--auto-download');
+
+      let stdout = '';
+      try {
+        const result = await execFile(this.pythonBin, args, {
+          signal,
+          maxBuffer: 4 * 1024 * 1024,
+          env: {
+            ...process.env,
+            ...(this.modelDir ? {SUPERTONIC_CACHE_DIR: this.modelDir} : {}),
+          },
+        });
+        stdout = result.stdout;
+      } catch (error) {
+        const err = error as Error & {stderr?: string};
+        const detail = err.stderr?.trim() || err.message;
+        throw new Error(`Supertonic local TTS failed: ${detail.slice(0, 600)}`);
+      }
+
+      const audio = await readFile(wavPath);
+      let durationSeconds: number | undefined;
+      const lines = stdout.trim().split('\n').filter(Boolean);
+      const lastLine = lines[lines.length - 1];
+      if (lastLine) {
+        try {
+          const parsed = JSON.parse(lastLine) as {durationSeconds?: unknown};
+          if (typeof parsed.durationSeconds === 'number' && Number.isFinite(parsed.durationSeconds) && parsed.durationSeconds > 0) {
+            durationSeconds = parsed.durationSeconds;
+          }
+        } catch {
+          // Caller falls back to ffprobe duration measurement when stdout metadata is absent.
+        }
+      }
+      return {audio, extension: 'wav', ...(durationSeconds ? {durationSeconds} : {})};
+    }, this.tempParentDirectory);
   }
 }
 

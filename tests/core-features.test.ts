@@ -45,6 +45,7 @@ import {
   secondsToFrames,
   selectDeterministicVariation,
   SoundBindingError,
+  SupertonicSpeechProvider,
   synthesizeCached,
   TimelineError,
   trackGainAtFrame,
@@ -494,6 +495,27 @@ test('TTS normalization, retry policy, and mock provider marking work determinis
     const voiceB = await synthesizeCached(stubbedB, {text: '안녕하세요', language: 'ko-KR'}, {cacheDirectory: dir});
     assert.notEqual(voiceA.cacheKey, voiceB.cacheKey);
     assert.equal(voiceB.cacheHit, false);
+
+    // SupertonicSpeechProvider is non-billable, isolates cache keys by voice/steps/speed/model, and reports errors cleanly
+    const stM1 = new SupertonicSpeechProvider({defaultVoice: 'M1', steps: 10, defaultSpeed: 1.05});
+    const stM2 = new SupertonicSpeechProvider({defaultVoice: 'M2', steps: 12, defaultSpeed: 1.08});
+    assert.equal(stM1.billable, false);
+    assert.equal(stM1.id, 'supertonic');
+    assert.deepEqual(stM1.resolveCacheIdentity({text: '테스트', language: 'ko-KR'}), {
+      model: 'supertonic-3',
+      resolvedVoice: 'M1',
+      speed: 1.05,
+      steps: 10,
+    });
+    assert.notDeepEqual(
+      stM1.resolveCacheIdentity({text: '테스트', language: 'ko-KR'}),
+      stM2.resolveCacheIdentity({text: '테스트', language: 'ko-KR'}),
+    );
+    const brokenSt = new SupertonicSpeechProvider({pythonBin: '/nonexistent/python-supertonic-test'});
+    await assert.rejects(
+      synthesizeCached(brokenSt, {text: '실패 테스트', language: 'ko-KR'}, {cacheDirectory: dir}),
+      /Supertonic local TTS failed/,
+    );
   });
 });
 

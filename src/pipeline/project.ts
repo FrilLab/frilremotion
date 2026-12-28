@@ -20,6 +20,11 @@ export const SCENE_LAYOUTS = [
   'quote',
   'outro',
   'chart',
+  'notification-spotlight',
+  'step-flow',
+  'trigger-sequence',
+  'route-comparison',
+  'shield-summary',
 ] as const;
 
 export type SceneLayout = (typeof SCENE_LAYOUTS)[number];
@@ -184,6 +189,82 @@ export type SceneCharacter = {
   source?: SourceAttribution;
 };
 
+export type SceneVisual =
+  | {
+      kind: 'notification-spotlight';
+      deviceTime?: string;
+      lockLabel?: string;
+      appName: string;
+      sender: string;
+      timestamp?: string;
+      messageBody: string;
+      highlightText: string;
+      linkPreview?: string;
+      warningLabel?: string;
+      emphasisAtSeconds?: number;
+    }
+  | {
+      kind: 'step-flow';
+      summarySteps?: string[];
+      steps: Array<{
+        id: string;
+        tag: string;
+        title: string;
+        subtitle?: string;
+        icon: 'message' | 'package' | 'browser' | 'warning' | 'lock' | 'shield' | 'app' | 'phone';
+        tone?: 'neutral' | 'warning' | 'danger' | 'safe';
+        activateAtSeconds?: number;
+        urlBar?: string;
+        maskedFields?: string[];
+      }>;
+    }
+  | {
+      kind: 'trigger-sequence';
+      cards: Array<{
+        tag: string;
+        title: string;
+        subtitle?: string;
+        badge?: string;
+        tone: 'calm' | 'urgent' | 'safe';
+        appearAtSeconds: number;
+        emphasizeAtSeconds?: number;
+        examplePill?: string;
+        progressLabel?: string;
+      }>;
+      takeaway?: string;
+    }
+  | {
+      kind: 'route-comparison';
+      unsafeRoute: {
+        tag: string;
+        title: string;
+        subtitle?: string;
+        strikeAtSeconds?: number;
+      };
+      safeRoute: {
+        tag: string;
+        title: string;
+        items?: string[];
+        activateAtSeconds?: number;
+      };
+      extraTip?: {
+        label: string;
+        text: string;
+        appearAtSeconds?: number;
+      };
+    }
+  | {
+      kind: 'shield-summary';
+      badge?: string;
+      lines: Array<{
+        text: string;
+        accent?: boolean;
+        appearAtSeconds: number;
+      }>;
+      checklist?: string[];
+      checklistStartSeconds?: number;
+    };
+
 export type ProjectScene = {
   id: string;
   layout: SceneLayout;
@@ -201,6 +282,7 @@ export type ProjectScene = {
   cta?: string;
   bullets?: string[];
   chart?: SceneChartData;
+  visual?: SceneVisual;
   character?: SceneCharacter;
   durationSeconds?: number;
   transition?: SceneTransition;
@@ -601,6 +683,13 @@ export const validateProject = (value: unknown): VideoProject => {
         else validateChart(rawScene.chart, `${path}.chart`, issues);
       } else if (rawScene.chart !== undefined) {
         validateChart(rawScene.chart, `${path}.chart`, issues);
+      }
+      if (['notification-spotlight', 'step-flow', 'trigger-sequence', 'route-comparison', 'shield-summary'].includes(String(rawScene.layout))) {
+        if (!isRecord(rawScene.visual) || rawScene.visual.kind !== rawScene.layout) {
+          issues.push(`${path}.visual with matching kind "${String(rawScene.layout)}" is required`);
+        }
+      } else if (rawScene.visual !== undefined && (!isRecord(rawScene.visual) || !isText(rawScene.visual.kind))) {
+        issues.push(`${path}.visual must be an object with a valid kind`);
       }
       if (rawScene.character !== undefined) {
         validateCharacter(rawScene.character, `${path}.character`, issues);

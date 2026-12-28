@@ -81,6 +81,7 @@ export type {
   SceneSoundTrigger,
   SceneTransition,
   SceneTransitionType,
+  SceneVisual,
   SoundCueDefinition,
   SourceAttribution,
   VideoProject,
@@ -93,9 +94,17 @@ export {
   MacOsSaySpeechProvider,
   MockSpeechProvider,
   normalizeSpeechText,
+  SupertonicSpeechProvider,
   synthesizeCached,
 } from './speech';
-export type {CachedSpeech, SpeechProvider, SpeechRequest, SpeechResult, SynthesizeCachedOptions} from './speech';
+export type {
+  CachedSpeech,
+  SpeechProvider,
+  SpeechRequest,
+  SpeechResult,
+  SupertonicSpeechProviderOptions,
+  SynthesizeCachedOptions,
+} from './speech';
 export {
   LocalWhisperCliSttProvider,
   OpenAiWhisperSttProvider,

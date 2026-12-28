@@ -20,6 +20,7 @@ export interface SpeechProvider {
 | Provider | CLI Flag | Billable | Notes |
 | --- | --- | --- | --- |
 | Prepared local audio | *(none)* | No | Set `narration.audio` in project JSON. Recommended for deterministic CI/local builds. |
+| `SupertonicSpeechProvider` | `--tts-provider supertonic` | No | Free offline ONNX TTS via local Python runtime (`SUPERTONIC_PYTHON_BIN`, `SUPERTONIC_CACHE_DIR`). Code/SDK: MIT; Supertonic 3 model weights: BigScience Open RAIL-M License. |
 | `MacOsSaySpeechProvider` | `--tts-provider macos-say` | No | Free offline macOS `/usr/bin/say` + FFmpeg WAV conversion. |
 | `GoogleCloudTtsProvider` | `--tts-provider google-cloud` | **Yes** | Requires `GOOGLE_TTS_API_KEY` and `--max-tts-characters <N>`. API keys are redacted from errors. |
 | `MockSpeechProvider` | `--tts-provider mock` | No | Synthetic sine WAV for automated tests/dry-runs. Explicitly marked `isMock: true` and logged as a warning so it is never confused with real speech. |
