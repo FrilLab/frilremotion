@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "projectId": "phase",
+  "language": "ko-KR",
+  "title": "Phase study",
+  "output": {"width": 960, "height": 540, "fps": 24},
+  "theme": {"background": "#101933", "foreground": "#fff7eb"},
+  "scenes": [
+    {
+      "id": "intro", "layout": "canvas", "text": "Phase 01", "durationSeconds": 2,
+      "narration": {"text": "첫 번째 궤도"},
+      "layers": [
+        {"id": "line", "kind": "rect", "width": 812, "height": 2, "color": "#51607F", "y": 75, "motion": {"preset": "reveal", "durationSeconds": 0.4}},
+        {"id": "sun", "kind": "rect", "width": 170, "height": 170, "radius": 85, "color": "#ff805d", "x": 260, "y": -38, "keyframes": [{"frame": 0, "scale": 0.3}, {"frame": 14, "scale": 1}, {"frame": 44, "y": -30}]},
+        {"id": "label", "kind": "text", "text": "01   /   ORBIT", "fontSize": 21, "width": 160, "height": 40, "anchor": "top-left", "inset": 58, "color": "#8cead4", "sync": "narration"},
+        {"id": "headline", "kind": "text", "text": "첫 번째 궤도", "fontSize": 72, "width": 460, "height": 110, "x": -198, "y": -26, "motion": {"preset": "fade-up", "durationSeconds": 0.5}}
+      ]
+    },
+    {
+      "id": "end", "layout": "canvas", "text": "Phase 02", "durationSeconds": 2,
+      "transition": {"type": "fade", "durationSeconds": 0.5},
+      "narration": {"text": "다음 궤도"},
+      "layers": [
+        {"id": "moon", "kind": "rect", "width": 248, "height": 248, "radius": 124, "color": "#8cead4", "x": -230, "keyframes": [{"frame": 0, "x": -180}, {"frame": 22, "x": 0}]},
+        {"id": "shadow", "kind": "rect", "width": 208, "height": 208, "radius": 104, "color": "#101933", "x": -185, "y": -22, "motion": {"preset": "fade", "durationSeconds": 0.7}},
+        {"id": "headline", "kind": "text", "text": "다음 궤도", "width": 400, "height": 110, "x": 160, "fontSize": 72, "sync": "narration", "motion": {"preset": "text-reveal", "durationSeconds": 0.4}}
+      ]
+    }
+  ]
+}

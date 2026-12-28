@@ -1,3 +1,4 @@
+import {validateLayers, type SceneLayer, type TimedLayer} from './layers';
 import type {Caption} from '@remotion/captions';
 import {framesToMilliseconds, secondsToFrames} from './timeline';
 
@@ -6,6 +7,7 @@ export {framesToMilliseconds, secondsToFrames};
 export const PROJECT_SCHEMA_VERSION = 1 as const;
 
 export const SCENE_LAYOUTS = [
+  'canvas',
   'title',
   'headline',
   'text',
@@ -285,6 +287,7 @@ export type SceneVisual = {colors?: {danger?: string; safe?: string}} & (
 );
 
 export type ProjectScene = {
+  layers?: SceneLayer[];
   id: string;
   layout: SceneLayout;
   text: string;
@@ -408,10 +411,11 @@ export type PreparedSound = ProjectSound & {
   resolvedVariation?: string;
 };
 
-export type PreparedScene = Omit<ProjectScene, 'narration' | 'sounds' | 'character'> & {
+export type PreparedScene = Omit<ProjectScene, 'layers' | 'narration' | 'sounds' | 'character'> & {
   startFrame: number;
   durationInFrames: number;
   transitionOverlapFrames?: number;
+  layers?: TimedLayer[];
   sounds?: PreparedSound[];
   character?: SceneCharacter & {asset?: string};
   narration?: NonNullable<ProjectScene['narration']> & {
@@ -646,6 +650,36 @@ const validateVisual = (visual: Record<string, unknown>, path: string, issues: s
   }
 };
 
+function validateMotion(motion: unknown, path: string, issues: string[]) {
+  if (isRecord(motion)) {
+    for (const key of Object.keys(motion)) {
+      if (!['preset','durationSeconds','delaySeconds','easing','direction','intensity','distance'].includes(key)) issues.push(`${path}.motion.${key} is unsupported`);
+    }
+  }
+  if (isRecord(motion) && motion.easing !== undefined && !isText(motion.easing)) issues.push(`${path}.motion.easing must be a string`);
+  if (motion !== undefined) {
+    if (!isRecord(motion) || !(MOTION_PRESETS as readonly string[]).includes(String(motion.preset))) {
+      issues.push(`${path}.motion.preset is unsupported`);
+    } else {
+      if (motion.durationSeconds !== undefined && (!isFiniteNumber(motion.durationSeconds) || motion.durationSeconds <= 0 || motion.durationSeconds > 60)) {
+        issues.push(`${path}.motion.durationSeconds must be > 0 and <= 60`);
+      }
+      if (motion.delaySeconds !== undefined && (!isFiniteNumber(motion.delaySeconds) || motion.delaySeconds < 0 || motion.delaySeconds > 60)) {
+        issues.push(`${path}.motion.delaySeconds must be from 0 to 60`);
+      }
+      if (motion.direction !== undefined && !['left', 'right', 'up', 'down'].includes(String(motion.direction))) {
+        issues.push(`${path}.motion.direction must be left, right, up, or down`);
+      }
+      if (motion.intensity !== undefined && (!isFiniteNumber(motion.intensity) || motion.intensity < 0 || motion.intensity > 5)) {
+        issues.push(`${path}.motion.intensity must be from 0 to 5`);
+      }
+      if (motion.distance !== undefined && (!isFiniteNumber(motion.distance) || motion.distance < 0 || motion.distance > 1000)) {
+        issues.push(`${path}.motion.distance must be from 0 to 1000`);
+      }
+    }
+  }
+}
+
 export const validateProject = (value: unknown): VideoProject => {
   const issues: string[] = [];
   if (!isRecord(value)) {
@@ -848,26 +882,18 @@ export const validateProject = (value: unknown): VideoProject => {
       if (rawScene.animation !== undefined && !(MOTION_PRESETS as readonly string[]).includes(String(rawScene.animation))) {
         issues.push(`${path}.animation is unsupported`);
       }
-      if (rawScene.motion !== undefined) {
-        if (!isRecord(rawScene.motion) || !(MOTION_PRESETS as readonly string[]).includes(String(rawScene.motion.preset))) {
-          issues.push(`${path}.motion.preset is unsupported`);
-        } else {
-          if (rawScene.motion.durationSeconds !== undefined && (!isFiniteNumber(rawScene.motion.durationSeconds) || rawScene.motion.durationSeconds <= 0 || rawScene.motion.durationSeconds > 60)) {
-            issues.push(`${path}.motion.durationSeconds must be > 0 and <= 60`);
-          }
-          if (rawScene.motion.delaySeconds !== undefined && (!isFiniteNumber(rawScene.motion.delaySeconds) || rawScene.motion.delaySeconds < 0 || rawScene.motion.delaySeconds > 60)) {
-            issues.push(`${path}.motion.delaySeconds must be from 0 to 60`);
-          }
-          if (rawScene.motion.direction !== undefined && !['left', 'right', 'up', 'down'].includes(String(rawScene.motion.direction))) {
-            issues.push(`${path}.motion.direction must be left, right, up, or down`);
-          }
-          if (rawScene.motion.intensity !== undefined && (!isFiniteNumber(rawScene.motion.intensity) || rawScene.motion.intensity < 0 || rawScene.motion.intensity > 5)) {
-            issues.push(`${path}.motion.intensity must be from 0 to 5`);
-          }
-          if (rawScene.motion.distance !== undefined && (!isFiniteNumber(rawScene.motion.distance) || rawScene.motion.distance < 0 || rawScene.motion.distance > 1000)) {
-            issues.push(`${path}.motion.distance must be from 0 to 1000`);
-          }
-        }
+      validateMotion(rawScene.motion, path, issues);
+      if (rawScene.layout === 'canvas' && (!Array.isArray(rawScene.layers) || !rawScene.layers.length)) issues.push(`${path}.layers requires at least one layer for canvas`);
+      if (rawScene.layers !== undefined) {
+        validateLayers(rawScene.layers, path + '.layers', issues,
+          (motion, at) => validateMotion(motion, at, issues),
+          (src, at) => {
+            if (!isAssetReference(src)) issues.push(`${at} must be a safe local image reference`);
+            else checkAssetRef(src, at);
+          });
+      }
+      for (const key of ['body', 'subtitle', 'label', 'left', 'right', 'leftLabel', 'rightLabel', 'code', 'quoteAuthor', 'quoteRole', 'cta']) {
+        if (rawScene[key] !== undefined && typeof rawScene[key] !== 'string') issues.push(`${path}.${key} must be a string`);
       }
       if (rawScene.sounds !== undefined) {
         if (!Array.isArray(rawScene.sounds)) {

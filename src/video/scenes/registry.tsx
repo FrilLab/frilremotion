@@ -1,3 +1,4 @@
+import {SCENE_LAYOUTS} from "../../pipeline/project";
 import React from 'react';
 import {staticFile} from 'remotion';
 import {DataVizScene} from '../charts/DataVizScene';
@@ -62,6 +63,8 @@ const BulletList: React.FC<{bullets?: string[]; tokens: ResponsiveTokens; accent
   ) : null;
 
 // Register built-in layouts cleanly.
+registerSceneLayout('canvas', () => null);
+
 registerSceneLayout('title', ({scene, tokens, accent, foreground}) => (
   <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', width: '100%'}}>
     {scene.label ? (
@@ -402,3 +405,7 @@ registerSceneLayout('shield-summary', ({scene, tokens, accent, secondaryAccent, 
     />
   ) : null,
 );
+
+for (const layout of SCENE_LAYOUTS) {
+  if (!getSceneRenderer(layout)) throw new Error(`Missing built-in scene renderer: ${layout}`);
+}

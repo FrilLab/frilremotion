@@ -1,3 +1,4 @@
+import {LayerStack} from './LayerStack';
 import React, {useEffect, useState} from 'react';
 import {Audio, AbsoluteFill, Sequence, delayRender, continueRender, cancelRender, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {musicGainAtFrame, resolveEffectiveTrackGain, trackGainAtFrame} from '../pipeline/audio';
@@ -73,6 +74,7 @@ const SceneContent: React.FC<{scene: PreparedScene; sceneIndex: number; project:
       overflow: 'hidden',
       fontFamily: project.theme?.font?.family ?? project.theme?.fontFamily ?? 'system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif',
     }}>
+      {scene.layout !== 'canvas' && <>
       {useBackgroundMedia && scene.media ? (
         <AbsoluteFill style={{opacity: 0.52}}>
           <CameraMove fromScale={1.02} fromX={12} toScale={1.09} toX={-18} durationInFrames={scene.durationInFrames}>
@@ -151,6 +153,8 @@ const SceneContent: React.FC<{scene: PreparedScene; sceneIndex: number; project:
           </div>
         </div>
       </AbsoluteFill>
+      </>}
+      {scene.layers && <LayerStack layers={scene.layers} />}
       {scene.character ? (
         <CharacterLayer
           character={scene.character}

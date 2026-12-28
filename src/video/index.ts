@@ -37,3 +37,4 @@ export {
 export {clamp01, easeInOutCubic, easeOutBack, easeOutCubic, easeOutQuint, frameWave, progressBetween, pulseBell} from './visuals/easing';
 export {AnimatedCheckIcon, AnimatedCrossIcon, VisualIcon} from './visuals/icons';
 export type {VisualIconKind} from './visuals/icons';
+export {LayerStack} from './LayerStack';
