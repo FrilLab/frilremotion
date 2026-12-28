@@ -76,7 +76,7 @@ export async function catalog(command: string, args: string[], field?: string) {
     providers: [...speechNames,'transcript-file','local-whisper-cli','openai-whisper'],
   };
   if (command === 'capabilities') return {version:pkg.version,schemaVersion:PROJECT_SCHEMA_VERSION,...groups,
-    layerKinds:schema.$defs.layer.properties.kind.enum, operations, commands:['project init','project inspect','project edit','doctor','schema','validate','render','still','thumbnail','gif','batch',...catalogCommands],
+    layerKinds:schema.$defs.layer.properties.kind.enum, operations, commands:['project init','project inspect','project edit','doctor','schema','validate','render','preview','storyboard','still','thumbnail','gif','batch',...catalogCommands],
     installable:read('registry.json').items.map(({name,description}:{name:string;description:string}) => ({name,description}))};
   const ids: readonly string[] = groups[command as keyof typeof groups];
   const [action,id] = args;
