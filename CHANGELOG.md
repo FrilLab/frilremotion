@@ -13,5 +13,6 @@
 - Added optional ecosystem adapters (`src/integrations/` for FrilAssets, FrilAdd, FrilCraft, Windmill, cloud jobs) and 4 new multi-content examples (`security-news`, `educational`, `product-introduction`, `invitation`, plus `automation`).
 - Added architectural linter (`scripts/lint.mjs`), library build (`tsconfig.build.json`), expanded unit/rendering tests, and updated CI workflow.
 - Added five opt-in illustrated scene layouts (`notification-spotlight`, `step-flow`, `trigger-sequence`, `route-comparison`, `shield-summary`).
+- Added a local Supertonic 3 TTS provider (`--tts-provider supertonic`), a locked install script, and pronunciation rules.
 
 <!-- Record user-facing changes and migration or security notes here. -->
