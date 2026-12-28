@@ -127,3 +127,5 @@ export type {
   TimelineSceneInput,
   TimelineTransitionType,
 } from './timeline';
+export {layerPosition, layerTransform, resolveLayers, type LayerKeyframe, type SceneLayer, type TimedLayer} from './layers';
+export {inspectQuality, type QualityWarning} from './quality';
