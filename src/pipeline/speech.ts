@@ -68,15 +68,6 @@ const canonicalRequest = (provider: SpeechProvider, request: SpeechRequest): str
 
 const hash = (value: string): string => createHash('sha256').update(value).digest('hex');
 
-const exists = async (path: string): Promise<boolean> => {
-  try {
-    await readFile(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const isRetryableError = (error: unknown): boolean => {
   if (!(error instanceof Error)) return false;
   if (error.name === 'AbortError' || /cancelled|aborted|budget exceeded/i.test(error.message)) return false;
@@ -191,11 +182,17 @@ export const synthesizeCached = async (
     }
   }
   if (metadata && typeof metadata.audioFile === 'string' && (metadata.extension === 'mp3' || metadata.extension === 'wav')) {
-    const audioPath = join(options.cacheDirectory, metadata.audioFile);
-    if (await exists(audioPath)) {
+    const audioPath = join(options.cacheDirectory, `${cacheKey}.${metadata.extension}`);
+    const audio = metadata.audioFile === `${cacheKey}.${metadata.extension}`
+      ? await readFile(audioPath).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error;
+          return undefined;
+        })
+      : undefined;
+    if (audio?.length) {
       return {
         path: audioPath,
-        audio: await readFile(audioPath),
+        audio,
         extension: metadata.extension,
         durationSeconds: typeof metadata.durationSeconds === 'number' ? metadata.durationSeconds : undefined,
         ...(metadata.isMock === true || provider.isMock ? {isMock: true} : {}),

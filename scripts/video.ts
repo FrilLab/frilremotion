@@ -1,3 +1,10 @@
+import {storyboard, type StoryOptions} from './storyboard';
+import {catalog, catalogCommands, doctor, root, schema, speechNames} from './catalog';
+import {editFile, revision} from './edit';
+import {CliUsageError, failure} from './diagnostics';
+import {inspectQuality} from '../src/pipeline/quality';
+import {validateProject, type VideoProject} from '../src/pipeline/project';
+export {CliUsageError} from './diagnostics';
 import {randomUUID} from 'node:crypto';
 import {execFile as execFileCallback} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -18,18 +25,13 @@ import {SupertonicSpeechProvider} from '../src/pipeline/supertonic';
 import {withTemporaryWorkspace} from '../src/pipeline/temp';
 
 const execFile = promisify(execFileCallback);
-const projectEntryPoint = resolve(process.cwd(), 'src/index.ts');
-
-export class CliUsageError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'CliUsageError';
-  }
-}
+const projectEntryPoint = resolve(root, 'src/index.ts');
 
 type RenderOptions = {
   output: string;
   stillOnly?: boolean;
+  story?: StoryOptions;
+  preview?: {scene?: string};
   gifOnly?: boolean;
   gifStartFrame?: number;
   gifEndFrame?: number;
@@ -62,6 +64,8 @@ type RenderOptions = {
 
 type RenderReport = {
   projectId: string;
+  storyboard?: Awaited<ReturnType<typeof storyboard>>;
+  frameRange?: [number,number];
   title: string;
   output?: string;
   gif?: string;
@@ -83,6 +87,8 @@ type RenderReport = {
   peakProcessTreeRssBytes: number;
   peakTemporaryBytes: number;
   stagedAssetBytes: number;
+  speechCache: {hits:number;misses:number};
+  quality: ReturnType<typeof inspectQuality>;
   concurrency: number;
   warnings: string[];
 };
@@ -106,7 +112,10 @@ const parseFlags = (args: string[]): {positionals: string[]; flags: Map<string, 
     }
     const [rawKey, inlineValue] = arg.slice(2).split('=', 2);
     if (!rawKey) throw new CliUsageError(`Invalid option: ${arg}`);
-    if (inlineValue !== undefined) flags.set(rawKey, inlineValue);
+    if (['json','compact','result-json','dry-run','apply','overwrite','no-sfx','no-srt','estimate-captions','resume','prepared','cache-frames','draft'].includes(rawKey)) {
+      if (inlineValue !== undefined) throw new CliUsageError(`--${rawKey} takes no value`);
+      flags.set(rawKey, true);
+    } else if (inlineValue !== undefined) flags.set(rawKey, inlineValue);
     else if (index + 1 < args.length && !args[index + 1].startsWith('--')) flags.set(rawKey, args[++index]);
     else flags.set(rawKey, true);
   }
@@ -284,7 +293,7 @@ const makeSpeechProvider = (flags: Map<string, string | true>, maxTtsCharacters?
   }
   if (selected === 'mock') return new MockSpeechProvider();
   if (selected !== 'google-cloud') {
-    throw new CliUsageError(`Unsupported TTS provider: ${selected}. Supported: google-cloud, macos-say, supertonic, mock.`);
+    throw new CliUsageError(`Unsupported TTS provider: ${selected}. Supported: ${speechNames.join(', ')}.`);
   }
   const apiKey = process.env.GOOGLE_TTS_API_KEY;
   if (!apiKey) throw new CliUsageError('Set GOOGLE_TTS_API_KEY in the local environment before explicitly selecting Google Cloud TTS.');
@@ -412,147 +421,168 @@ export const renderProjectFile = async (projectPathInput: string, options: Rende
       renderedProject = prepared.project;
       if (abortController.signal.aborted) throw new Error('Render interrupted during asset preparation');
 
-      const serveUrl = await bundle({
+      const bundleOnce = () => bundle({
         entryPoint: projectEntryPoint,
         outDir: join(workspace, 'bundle'),
         publicDir,
         enableCaching: false,
         symlinkPublicDir: true,
       });
-      if (abortController.signal.aborted) throw new Error('Render interrupted while bundling the composition');
-
-      const inputProps = {project: prepared.project};
-      const composition = await selectComposition({
-        serveUrl,
-        id: 'ProductionVideo',
-        inputProps,
-        cancelSignal: cancelHandle.cancelSignal,
-      });
-
-      if (outputPartial && options.gifOnly) {
-        const startFrame = options.gifStartFrame ?? 0;
-        const endFrame = options.gifEndFrame ?? Math.min(prepared.project.durationInFrames - 1, startFrame + project.output.fps * 5 - 1);
-        if (startFrame < 0 || endFrame < startFrame || endFrame >= prepared.project.durationInFrames) {
-          throw new CliUsageError(`GIF frame range ${startFrame}..${endFrame} is outside 0..${prepared.project.durationInFrames - 1}`);
-        }
-        const targetFps = options.gifFps ?? Math.min(15, project.output.fps);
-        const everyNthFrame = Math.max(1, Math.round(project.output.fps / targetFps));
-        let gifScale = options.scale;
-        if (options.thumbnailWidth) {
-          gifScale = Math.min(1, options.thumbnailWidth / project.output.width);
-        } else if (options.thumbnailHeight) {
-          gifScale = Math.min(1, options.thumbnailHeight / project.output.height);
-        }
-        let lastLoggedPercent = -10;
-        await renderMedia({
-          composition,
-          serveUrl,
-          inputProps,
-          codec: 'gif',
-          outputLocation: outputPartial,
-          frameRange: [startFrame, endFrame],
-          everyNthFrame,
-          numberOfGifLoops: options.gifLoop ?? 0,
-          concurrency: options.concurrency,
-          scale: gifScale,
-          mediaCacheSizeInBytes: options.mediaCacheBytes,
-          overwrite: true,
-          cancelSignal: cancelHandle.cancelSignal,
-          onProgress: ({progress, renderedFrames, encodedFrames, stitchStage}) => {
-            const percent = Math.floor(progress * 100);
-            const bucket = Math.floor(percent / 10) * 10;
-            if (bucket !== lastLoggedPercent) {
-              lastLoggedPercent = bucket;
-              logProgress(options.logFormat, {percent: bucket, renderedFrames, encodedFrames, stitchStage});
-            }
-          },
-        });
-        if (options.logFormat === 'text') process.stderr.write('\n');
-      } else if (outputPartial) {
-        let lastLoggedPercent = -10;
-        await renderMedia({
-          composition,
-          serveUrl,
-          inputProps,
-          codec: 'h264',
-          outputLocation: outputPartial,
-          concurrency: options.concurrency,
-          scale: options.scale,
-          crf: options.crf,
-          x264Preset: options.x264Preset,
-          audioBitrate: '192k',
-          mediaCacheSizeInBytes: options.mediaCacheBytes,
-          overwrite: true,
-          cancelSignal: cancelHandle.cancelSignal,
-          onProgress: ({progress, renderedFrames, encodedFrames, stitchStage}) => {
-            const percent = Math.floor(progress * 100);
-            const bucket = Math.floor(percent / 10) * 10;
-            if (bucket !== lastLoggedPercent) {
-              lastLoggedPercent = bucket;
-              logProgress(options.logFormat, {percent: bucket, renderedFrames, encodedFrames, stitchStage});
-            }
-          },
-        });
-        if (options.logFormat === 'text') process.stderr.write('\n');
-      }
-      if (cancelledByUser) throw new Error('Render cancelled by signal');
-
       let metadata: Awaited<ReturnType<typeof parseFfprobe>> | undefined;
       let outputBytes: number | undefined;
-      if (outputPartial) {
-        outputBytes = (await stat(outputPartial)).size;
-        if (outputBytes <= 0) throw new Error('Rendered output file is empty (0 bytes)');
-        if (!options.gifOnly) {
-          metadata = await parseFfprobe(outputPartial);
-          const expectedWidth = Math.round(project.output.width * options.scale);
-          const expectedHeight = Math.round(project.output.height * options.scale);
-          const expectedDuration = prepared.project.durationInFrames / project.output.fps;
-          const oneFrameSeconds = 1 / project.output.fps;
-          if (metadata.width !== expectedWidth || metadata.height !== expectedHeight) {
-            throw new Error(`Rendered dimensions ${metadata.width}×${metadata.height} do not match ${expectedWidth}×${expectedHeight}`);
-          }
-          if (Math.abs(metadata.durationSeconds - expectedDuration) > oneFrameSeconds + 0.05) {
-            throw new Error(`Rendered duration ${metadata.durationSeconds.toFixed(3)}s differs from the ${expectedDuration.toFixed(3)}s project timeline`);
-          }
-          if (metadata.audioDurationSeconds !== undefined && Math.abs(metadata.audioDurationSeconds - metadata.durationSeconds) > oneFrameSeconds + 0.05) {
-            throw new Error(`Audio/video duration differs by more than one frame (${metadata.audioDurationSeconds.toFixed(3)}s vs ${metadata.durationSeconds.toFixed(3)}s)`);
-          }
-        } else {
-          metadata = await parseFfprobe(outputPartial);
-        }
+      let sheet: Awaited<ReturnType<typeof storyboard>> | undefined;
+      let durationInFrames = prepared.project.durationInFrames;
+      let frameRange: [number,number] | undefined;
+      if (options.preview) {
+        const scene = prepared.project.scenes.find(s => s.id === options.preview?.scene);
+        if (options.preview.scene !== undefined && !scene) throw new CliUsageError(`Unknown scene ${options.preview.scene}`);
+        const start = scene?.startFrame ?? options.gifStartFrame ?? 0;
+        const end = scene ? start + scene.durationInFrames - 1 : options.gifEndFrame ?? durationInFrames - 1;
+        if (end < start || end >= durationInFrames) throw new CliUsageError(`Invalid preview range ${start}..${end} for ${durationInFrames} frames`);
+        frameRange = [start,end];
+        durationInFrames = end - start + 1;
       }
+      if (options.story && thumbnailPartial) {
+        sheet = await storyboard(prepared.project,options.story,workspace,thumbnailPartial,bundleOnce,cancelHandle,abortController.signal);
+        const png = await readFile(thumbnailPartial);
+        metadata = {width:png.readUInt32BE(16),height:png.readUInt32BE(20),fps:project.output.fps,durationSeconds:durationInFrames/project.output.fps,hasAudio:false};
+        outputBytes = (await stat(thumbnailPartial)).size;
+      } else {
+        const serveUrl = await bundleOnce();
+        if (abortController.signal.aborted) throw new Error('Render interrupted while bundling the composition');
 
-      if (thumbnailPartial && thumbnail) {
-        const imageFormat = extname(thumbnail).toLowerCase() === '.jpg' || extname(thumbnail).toLowerCase() === '.jpeg' ? 'jpeg' : 'png';
-        const frame = options.thumbnailFrame !== undefined
-          ? options.thumbnailFrame
-          : options.thumbnailTimestamp !== undefined
-            ? Math.min(prepared.project.durationInFrames - 1, secondsToFrames(options.thumbnailTimestamp, project.output.fps, 'round'))
-            : Math.min(prepared.project.durationInFrames - 1, Math.floor(prepared.project.durationInFrames * 0.35));
-        if (!Number.isInteger(frame) || frame < 0 || frame >= prepared.project.durationInFrames) {
-          throw new CliUsageError(`Thumbnail frame ${frame} is outside 0–${prepared.project.durationInFrames - 1}`);
-        }
-        let stillScale = options.scale;
-        if (options.thumbnailWidth) {
-          stillScale = options.thumbnailWidth / project.output.width;
-        } else if (options.thumbnailHeight) {
-          stillScale = options.thumbnailHeight / project.output.height;
-        }
-        await renderStill({
-          composition,
+        const inputProps = {project: prepared.project};
+        const composition = await selectComposition({
           serveUrl,
+          id: 'ProductionVideo',
           inputProps,
-          output: thumbnailPartial,
-          imageFormat,
-          frame,
-          scale: stillScale,
           cancelSignal: cancelHandle.cancelSignal,
-          overwrite: true,
-          mediaCacheSizeInBytes: options.mediaCacheBytes,
         });
-        if ((await stat(thumbnailPartial)).size <= 0) throw new Error('Rendered thumbnail file is empty');
-      }
 
+        if (outputPartial && options.gifOnly) {
+          const startFrame = options.gifStartFrame ?? 0;
+          const endFrame = options.gifEndFrame ?? Math.min(prepared.project.durationInFrames - 1, startFrame + project.output.fps * 5 - 1);
+          if (startFrame < 0 || endFrame < startFrame || endFrame >= prepared.project.durationInFrames) {
+            throw new CliUsageError(`GIF frame range ${startFrame}..${endFrame} is outside 0..${prepared.project.durationInFrames - 1}`);
+          }
+          const targetFps = options.gifFps ?? Math.min(15, project.output.fps);
+          const everyNthFrame = Math.max(1, Math.round(project.output.fps / targetFps));
+          let gifScale = options.scale;
+          if (options.thumbnailWidth) {
+            gifScale = Math.min(1, options.thumbnailWidth / project.output.width);
+          } else if (options.thumbnailHeight) {
+            gifScale = Math.min(1, options.thumbnailHeight / project.output.height);
+          }
+          let lastLoggedPercent = -10;
+          await renderMedia({
+            composition,
+            serveUrl,
+            inputProps,
+            codec: 'gif',
+            outputLocation: outputPartial,
+            frameRange: [startFrame, endFrame],
+            everyNthFrame,
+            numberOfGifLoops: options.gifLoop ?? 0,
+            concurrency: options.concurrency,
+            scale: gifScale,
+            mediaCacheSizeInBytes: options.mediaCacheBytes,
+            overwrite: true,
+            cancelSignal: cancelHandle.cancelSignal,
+            onProgress: ({progress, renderedFrames, encodedFrames, stitchStage}) => {
+              const percent = Math.floor(progress * 100);
+              const bucket = Math.floor(percent / 10) * 10;
+              if (bucket !== lastLoggedPercent) {
+                lastLoggedPercent = bucket;
+                logProgress(options.logFormat, {percent: bucket, renderedFrames, encodedFrames, stitchStage});
+              }
+            },
+          });
+          if (options.logFormat === 'text') process.stderr.write('\n');
+        } else if (outputPartial) {
+          let lastLoggedPercent = -10;
+          await renderMedia({
+            composition,
+            serveUrl,
+            inputProps,
+            codec: 'h264',
+            frameRange,
+            outputLocation: outputPartial,
+            concurrency: options.concurrency,
+            scale: options.scale,
+            crf: options.crf,
+            x264Preset: options.x264Preset,
+            audioBitrate: '192k',
+            mediaCacheSizeInBytes: options.mediaCacheBytes,
+            overwrite: true,
+            cancelSignal: cancelHandle.cancelSignal,
+            onProgress: ({progress, renderedFrames, encodedFrames, stitchStage}) => {
+              const percent = Math.floor(progress * 100);
+              const bucket = Math.floor(percent / 10) * 10;
+              if (bucket !== lastLoggedPercent) {
+                lastLoggedPercent = bucket;
+                logProgress(options.logFormat, {percent: bucket, renderedFrames, encodedFrames, stitchStage});
+              }
+            },
+          });
+          if (options.logFormat === 'text') process.stderr.write('\n');
+        }
+        if (cancelledByUser) throw new Error('Render cancelled by signal');
+
+        if (outputPartial) {
+          outputBytes = (await stat(outputPartial)).size;
+          if (outputBytes <= 0) throw new Error('Rendered output file is empty (0 bytes)');
+          if (!options.gifOnly) {
+            metadata = await parseFfprobe(outputPartial);
+            const expectedWidth = Math.round(project.output.width * options.scale);
+            const expectedHeight = Math.round(project.output.height * options.scale);
+            const expectedDuration = durationInFrames / project.output.fps;
+            const oneFrameSeconds = 1 / project.output.fps;
+            if (metadata.width !== expectedWidth || metadata.height !== expectedHeight) {
+              throw new Error(`Rendered dimensions ${metadata.width}×${metadata.height} do not match ${expectedWidth}×${expectedHeight}`);
+            }
+            if (Math.abs(metadata.durationSeconds - expectedDuration) > oneFrameSeconds + 0.05) {
+              throw new Error(`Rendered duration ${metadata.durationSeconds.toFixed(3)}s differs from the ${expectedDuration.toFixed(3)}s project timeline`);
+            }
+            if (metadata.audioDurationSeconds !== undefined && Math.abs(metadata.audioDurationSeconds - metadata.durationSeconds) > oneFrameSeconds + 0.05) {
+              throw new Error(`Audio/video duration differs by more than one frame (${metadata.audioDurationSeconds.toFixed(3)}s vs ${metadata.durationSeconds.toFixed(3)}s)`);
+            }
+          } else {
+            metadata = await parseFfprobe(outputPartial);
+          }
+        }
+
+        if (thumbnailPartial && thumbnail) {
+          const imageFormat = extname(thumbnail).toLowerCase() === '.jpg' || extname(thumbnail).toLowerCase() === '.jpeg' ? 'jpeg' : 'png';
+          const frame = options.thumbnailFrame !== undefined
+            ? options.thumbnailFrame
+            : options.thumbnailTimestamp !== undefined
+              ? Math.min(prepared.project.durationInFrames - 1, secondsToFrames(options.thumbnailTimestamp, project.output.fps, 'round'))
+              : Math.min(prepared.project.durationInFrames - 1, Math.floor(prepared.project.durationInFrames * 0.35));
+          if (!Number.isInteger(frame) || frame < 0 || frame >= prepared.project.durationInFrames) {
+            throw new CliUsageError(`Thumbnail frame ${frame} is outside 0–${prepared.project.durationInFrames - 1}`);
+          }
+          let stillScale = options.scale;
+          if (options.thumbnailWidth) {
+            stillScale = options.thumbnailWidth / project.output.width;
+          } else if (options.thumbnailHeight) {
+            stillScale = options.thumbnailHeight / project.output.height;
+          }
+          await renderStill({
+            composition,
+            serveUrl,
+            inputProps,
+            output: thumbnailPartial,
+            imageFormat,
+            frame,
+            scale: stillScale,
+            cancelSignal: cancelHandle.cancelSignal,
+            overwrite: true,
+            mediaCacheSizeInBytes: options.mediaCacheBytes,
+          });
+          if ((await stat(thumbnailPartial)).size <= 0) throw new Error('Rendered thumbnail file is empty');
+        }
+
+      }
       if (srtPartial) await writeFile(srtPartial, exportSrt(prepared.project.captions), 'utf8');
       if (vttPartial) await writeFile(vttPartial, exportVtt(prepared.project.captions), 'utf8');
       if (captionsJsonPartial) {
@@ -585,7 +615,9 @@ export const renderProjectFile = async (projectPathInput: string, options: Rende
         width: metadata?.width ?? Math.round(project.output.width * options.scale),
         height: metadata?.height ?? Math.round(project.output.height * options.scale),
         fps: metadata?.fps ?? project.output.fps,
-        durationInFrames: prepared.project.durationInFrames,
+        durationInFrames,
+        frameRange,
+        storyboard:sheet,
         durationSeconds: metadata?.durationSeconds ?? prepared.project.durationInFrames / project.output.fps,
         ...(metadata ? {hasAudio: metadata.hasAudio} : {}),
         ...(metadata?.audioDurationSeconds === undefined ? {} : {audioDurationSeconds: metadata.audioDurationSeconds}),
@@ -599,6 +631,8 @@ export const renderProjectFile = async (projectPathInput: string, options: Rende
         peakProcessTreeRssBytes: resourceUsage.peakProcessTreeRssBytes,
         peakTemporaryBytes: resourceUsage.peakTemporaryBytes,
         stagedAssetBytes: prepared.copiedBytes,
+        speechCache: prepared.speechCache,
+        quality: inspectQuality(prepared.project),
         concurrency: options.concurrency,
         warnings: prepared.warnings,
       } satisfies RenderReport;
@@ -643,8 +677,15 @@ const printHelp = () => {
   process.stdout.write(`FrilRemotion AI-first local video production CLI
 
 Commands:
+  capabilities | doctor                    Machine catalog or local environment checks
+  components | motions | transitions | providers   list or describe <id> [--field NAME]
+  project init <file> [--id ID]           Create a minimal local project
+  project inspect <file>                  [--scene ID] [--fields id,text] [--prepared]
+  project edit <file> <patch>             Dry run by default. --apply [--backup PATH]
   validate  <project.json>                 Validate schema, assets, timeline, and audio metadata
   render    <project.json> [options]       Render MP4 video (plus optional thumbnail/SRT/VTT)
+  storyboard <project.json>               PNG sheet [--scene ID | --frames 0,12,24] [--columns N] [--cache-frames]
+  preview   <project.json>                MP4 [--scene ID | --start-frame N --end-frame N] [--draft]
   still     <project.json> [options]       Render a PNG or JPEG thumbnail still (alias: thumbnail)
   gif       <project.json> [options]       Render an animated GIF from a frame range
   batch     <project.json>... [options]    Render multiple projects with isolated per-item reporting
@@ -672,7 +713,7 @@ Common options:
   --batch-concurrency 1..4   Concurrent projects in batch mode, default 1 (sequential)
   --resume                   Skip projects whose output file already exists in batch mode
   --report PATH              Write JSON summary report to a file
-  --log-format text|json     Progress log format (or pass --json)
+  --result-json              Compact result or structured error on stdout, progress on stderr\n  --log-format text|json     Progress log format (or pass --json)
   --tts-provider NAME        Explicit TTS provider: google-cloud | macos-say | supertonic | mock
   --tts-voice NAME           Voice override: macos-say (Yuna/Samantha by language) or supertonic (F1-F5, M1-M5)
   --max-tts-characters N     Hard cumulative character budget (required for billable TTS)
@@ -700,7 +741,7 @@ const renderProjectInChildProcess = async (
   flags: Map<string, string | true>,
   signal?: AbortSignal,
 ): Promise<RenderReport> => {
-  const tsxBin = resolve(process.cwd(), 'node_modules/.bin/tsx');
+  const tsxBin = resolve(root, 'node_modules/.bin/tsx');
   const scriptPath = fileURLToPath(import.meta.url);
   const childArgs = [
     scriptPath,
@@ -721,10 +762,66 @@ const main = async () => {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h' || command === 'help') return printHelp();
   const {positionals, flags} = parseFlags(args);
+  const emit = (value: unknown) => process.stdout.write(JSON.stringify(value,null,flags.has('result-json') || flags.has('compact') ? undefined : 2) + '\n');
+  if (catalogCommands.includes(command)) {
+    emit(await catalog(command,positionals,flagValue(flags,'field')));
+    return;
+  }
+  if (command === 'doctor') {
+    const env = resolveCloudRenderEnv();
+    const cache = resolve(flagValue(flags,'cache-dir') ?? env.cacheDir);
+    emit(await doctor(cache,resolve(flagValue(flags,'output-dir') ?? env.outputDir),await directoryBytes(cache).catch(() => -1)));
+    return;
+  }
+  if (command === 'project') {
+    const [action,file,patch] = positionals;
+    if (!file || positionals.length !== (action === 'edit' ? 3 : 2)) throw new CliUsageError('Usage: project init|inspect <file> or project edit <file> <patch>');
+    const path = resolve(file);
+    if (action === 'init') {
+      const id = flagValue(flags,'id') ?? basename(path,extname(path));
+      const project = validateProject({schemaVersion:1,projectId:id,title:flagValue(flags,'title') ?? id,language:flagValue(flags,'language') ?? 'en',
+        output:{width:960,height:540,fps:24}, scenes:[{id:'intro',layout:'title',text:flagValue(flags,'title') ?? id,durationSeconds:2}]});
+      const source = JSON.stringify(project,null,2) + '\n';
+      await mkdir(dirname(path),{recursive:true});
+      await writeFile(path,source,{flag:'wx'});
+      emit({path,revision:revision(source)});
+      return;
+    }
+    const prepare = async (project: VideoProject) => {
+      const options = defaultOptions(flags);
+      if (options.tempParentDirectory) await mkdir(options.tempParentDirectory,{recursive:true});
+      return withTemporaryWorkspace(dir => prepareProject(project,path,{...options,publicDir:join(dir,'public')}),options.tempParentDirectory);
+    };
+    if (action === 'edit') {
+      if (flags.has('dry-run') && flags.has('apply')) throw new CliUsageError('Choose --apply or --dry-run');
+      emit(await editFile(path,resolve(patch),schema,prepare,flags.has('apply'),flagValue(flags,'backup')));
+      return;
+    }
+    if (action !== 'inspect') throw new CliUsageError('Expected project init, inspect or edit');
+    const source = await readFile(path,'utf8');
+    const raw = validateProject(JSON.parse(source));
+    const prepared = flags.has('prepared') ? await prepare(raw) : undefined;
+    const project = prepared?.project ?? raw;
+    const id = flagValue(flags,'scene');
+    const selected = project.scenes.filter(s => id === undefined || s.id === id);
+    if (!selected.length) throw new CliUsageError(`Unknown scene ${id}`);
+    const fields = flagValue(flags,'fields')?.split(',');
+    const scenes = selected.map(s => {
+      if (fields) {
+        for (const key of fields) if (!Object.hasOwn(schema.$defs.scene.properties,key) && !(prepared && ['startFrame','durationInFrames','transitionOverlapFrames'].includes(key))) throw new CliUsageError(`Unknown field ${key}`);
+        return Object.fromEntries(Object.entries(s).filter(([k]) => fields.includes(k)));
+      }
+      if (id) return s;
+      return {id:s.id,layout:s.layout,durationSeconds:s.durationSeconds,layers:s.layers?.map(l => l.id),
+        ...('startFrame' in s && 'durationInFrames' in s ? {startFrame:s.startFrame,durationInFrames:s.durationInFrames} : {})};
+    });
+    emit({projectId:raw.projectId,revision:revision(source),output:raw.output,scenes,
+      durationInFrames:prepared?.project.durationInFrames,speechCache:prepared?.speechCache,quality:prepared && inspectQuality(prepared.project)});
+    return;
+  }
 
   if (command === 'schema') {
-    const schemaPath = resolve(process.cwd(), 'schemas/video-project.v1.schema.json');
-    process.stdout.write(await readFile(schemaPath, 'utf8'));
+    emit(schema);
     return;
   }
 
@@ -733,6 +830,7 @@ const main = async () => {
     const path = resolve(positionals[0]);
     const project = await readProjectFile(path);
     const defaults = defaultOptions(flags);
+    if (defaults.tempParentDirectory) await mkdir(defaults.tempParentDirectory,{recursive:true});
     const result = await withTemporaryWorkspace(async (workspace) => prepareProject(project, path, {
       publicDir: join(workspace, 'public'),
       cacheDirectory: defaults.cacheDirectory,
@@ -744,6 +842,8 @@ const main = async () => {
     }), defaults.tempParentDirectory);
     const summary = {
       valid: true,
+      quality: inspectQuality(result.project),
+      speechCache: result.speechCache,
       projectId: result.project.projectId,
       title: result.project.title,
       output: result.project.output,
@@ -755,16 +855,40 @@ const main = async () => {
       stagedAssetBytes: result.copiedBytes,
       warnings: result.warnings,
     };
-    process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+    emit(summary);
     return;
   }
 
-  if (command === 'render' || command === 'still' || command === 'thumbnail' || command === 'gif') {
+  if (command === 'storyboard' || command === 'preview' || command === 'render' || command === 'still' || command === 'thumbnail' || command === 'gif') {
     if (positionals.length !== 1) throw new CliUsageError(`Usage: ${command} <project.json>`);
     const outputFlag = flagValue(flags, 'output');
     const options = await renderOptionsFor(positionals[0], flags, outputFlag);
 
-    if (command === 'still' || command === 'thumbnail') {
+    if (command === 'storyboard' || command === 'preview') {
+      const scene = flagValue(flags,'scene');
+      if (flags.has('srt') || options.vtt || options.captionsJson || options.thumbnail) throw new CliUsageError('Use render for sidecar exports');
+      options.srt = undefined;
+      if (command === 'storyboard') {
+        const raw = flagValue(flags,'frames');
+        if (raw !== undefined && !/^\d+(,\d+)*$/.test(raw)) throw new CliUsageError('Use --frames 0,12,24');
+        options.story = {scene,frames:raw?.split(',').map(Number),width:options.thumbnailWidth ?? 320,
+          columns:flags.has('columns') ? parseNumber(flagValue(flags,'columns'),'--columns',1,12,true) : 4,
+          cache:flags.has('cache-frames') ? join(options.cacheDirectory,'storyboards') : undefined};
+        options.stillOnly = true;
+        options.thumbnail = resolve(outputFlag ?? options.output.replace(/\.mp4$/i,'.storyboard.png'));
+        if (!/\.png$/i.test(options.thumbnail)) throw new CliUsageError('Storyboard output must be a PNG');
+      } else {
+        if (scene && (flags.has('start-frame') || flags.has('end-frame'))) throw new CliUsageError('Choose --scene or a frame range');
+        options.output = resolve(outputFlag ?? options.output.replace(/\.mp4$/i,'.preview.mp4'));
+        if (!/\.mp4$/i.test(options.output)) throw new CliUsageError('Preview output must be an MP4');
+        options.preview = {scene};
+        if (flags.has('draft')) {
+          options.scale = flags.has('scale') ? options.scale : 0.5;
+          options.x264Preset = 'ultrafast';
+          options.crf = 28;
+        }
+      }
+    } else if (command === 'still' || command === 'thumbnail') {
       const explicitTarget = flagValue(flags, 'thumbnail') ?? outputFlag;
       options.thumbnail = resolve(explicitTarget ?? `${options.output.replace(/\.mp4$/i, '')}.png`);
       options.thumbnailFrame = flags.has('frame')
@@ -786,7 +910,7 @@ const main = async () => {
       await mkdir(dirname(resolve(reportPath)), {recursive: true});
       await writeFile(resolve(reportPath), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
     }
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    emit(report);
     return;
   }
 
@@ -836,7 +960,7 @@ const main = async () => {
         await mkdir(dirname(resolve(reportPath)), {recursive: true});
         await writeFile(resolve(reportPath), `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
       }
-      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+      emit(payload);
       if (summary.failed > 0) process.exitCode = 1;
       else if (summary.cancelled > 0) process.exitCode = 130;
     } finally {
@@ -850,17 +974,8 @@ const main = async () => {
 };
 
 main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  if (error instanceof CliUsageError || error instanceof ProjectValidationError) {
-    process.stderr.write(`${message}\n`);
-    process.exitCode = 2;
-    return;
-  }
-  if (/cancelled|interrupted/i.test(message)) {
-    process.stderr.write(`${message}\n`);
-    process.exitCode = 130;
-    return;
-  }
-  process.stderr.write(`${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
-  process.exitCode = 1;
+  const result = failure(error,process.argv[2]);
+  process.exitCode = result.exitCode;
+  if (process.argv.includes('--result-json')) process.stdout.write(JSON.stringify(result) + '\n');
+  else process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
 });

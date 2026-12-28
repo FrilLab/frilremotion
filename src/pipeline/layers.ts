@@ -99,7 +99,7 @@ export function validateLayers(input: unknown, path: string, issues: string[], c
 export type TimedLayer = SceneLayer & {startFrame: number; durationFrames: number};
 
 /** Resolve scene-local, half-open windows after narration, overlap and caption measurement. */
-export function resolveLayers(scene: Omit<PreparedScene, 'layers'> & {layers?: SceneLayer[]}, captions: Caption[], fps: number): TimedLayer[] {
+export function resolveLayers(scene: Omit<PreparedScene, 'layers'> & {layers?: SceneLayer[]}, captions: Caption[], fps: number, sceneIndex?: number): TimedLayer[] {
   const layers = scene.layers ?? [];
   const byId = new Map(layers.map(layer => [layer.id, layer]));
   const resolved = new Map<string, TimedLayer>();
@@ -107,7 +107,13 @@ export function resolveLayers(scene: Omit<PreparedScene, 'layers'> & {layers?: S
   function visit(layer: SceneLayer): TimedLayer {
     const hit = resolved.get(layer.id);
     if (hit) return hit;
-    const fail = (code: string, reason: string): never => {throw new TimelineError(code, `Scene ${scene.id} layer ${layer.id}: ${reason}`);};
+    const fail = (code: string, reason: string, actual?: number, max?: number): never => {
+      throw new TimelineError(code, `Scene ${scene.id} layer ${layer.id}: ${reason}`, {
+        sceneId: scene.id, layerId: layer.id,
+        path: sceneIndex === undefined ? undefined : `scenes[${sceneIndex}].layers[${layers.indexOf(layer)}]`,
+        actual, expected: max === undefined ? undefined : {max},
+      });
+    };
     if (visiting.has(layer.id)) fail('LAYER_CYCLE', 'remove the cyclic startAfter reference');
     visiting.add(layer.id);
     let start = layer.startFrame ?? 0;
@@ -129,7 +135,7 @@ export function resolveLayers(scene: Omit<PreparedScene, 'layers'> & {layers?: S
     if (start < 0 || duration <= 0 || start + duration > scene.durationInFrames) {
       fail('LAYER_OUT_OF_BOUNDS', `window [${start}, ${start + duration}) must fit [0, ${scene.durationInFrames})`);
     }
-    if ((layer.keyframes?.at(-1)?.frame ?? 0) >= duration) fail('KEYFRAME_OUT_OF_BOUNDS', `keyframe must be before local frame ${duration}`);
+    if ((layer.keyframes?.at(-1)?.frame ?? 0) >= duration) fail('KEYFRAME_OUT_OF_BOUNDS', `keyframe must be before local frame ${duration}`, layer.keyframes?.at(-1)?.frame, duration - 1);
     const result = {...layer, startFrame: start, durationFrames: duration};
     visiting.delete(layer.id);
     resolved.set(layer.id, result);

@@ -472,7 +472,7 @@ export const prepareProject = async (
   for (const [index, scene] of preparedScenes.entries()) {
     const layers = project.scenes[index].layers;
     if (!layers) continue;
-    scene.layers = resolveLayers({...scene, layers}, captions, project.output.fps);
+    scene.layers = resolveLayers({...scene, layers}, captions, project.output.fps, index);
     for (const layer of scene.layers) {
       if (layer.kind !== 'image') continue;
       const image = await stageLocal(layer.src, 'image', `scene ${scene.id} layer ${layer.id}`);

@@ -625,6 +625,16 @@ const VISUAL_REQUIREMENTS: Record<SceneVisual['kind'], {
   'shield-summary': {lists: {lines: {text: REQUIRED_TEXT, appearAtSeconds: REQUIRED_SECONDS}}},
 };
 
+/** Describe the same illustrated fields checked by validateVisual. */
+export function visualRequirements(layout: string) {
+  if (!Object.hasOwn(VISUAL_REQUIREMENTS,layout)) return undefined;
+  const {fields, records, lists} = VISUAL_REQUIREMENTS[layout as SceneVisual['kind']];
+  const describe = (checks: Record<string, FieldCheck>) =>
+    Object.fromEntries(Object.entries(checks).map(([key, [,expected]]) => [key,expected]));
+  const nested = (group: typeof records) => group && Object.fromEntries(Object.entries(group).map(([k,v]) => [k,describe(v)]));
+  return {kind: layout, fields: fields && describe(fields), records: nested(records), lists: nested(lists)};
+}
+
 const validateVisual = (visual: Record<string, unknown>, path: string, issues: string[]): void => {
   const {fields = {}, records = {}, lists = {}} = VISUAL_REQUIREMENTS[visual.kind as SceneVisual['kind']];
   const checkFields = (value: unknown, checks: Record<string, FieldCheck>, at: string): void => {

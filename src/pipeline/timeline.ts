@@ -108,7 +108,7 @@ export type CompileTimelineInput = {
 export class TimelineError extends Error {
   readonly code: string;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, readonly context?: {sceneId: string; layerId: string; path?: string; actual?: number; expected?: {max: number}}) {
     super(message);
     this.name = 'TimelineError';
     this.code = code;
