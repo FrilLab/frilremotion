@@ -104,6 +104,8 @@ export {
   TranscriptFileSttProvider,
 } from './stt';
 export type {CachedSttResult, SttProvider, SttRequest, SttResult, SttSegment, SttWord} from './stt';
+export {applyPronunciationRules, SupertonicSpeechProvider} from './supertonic';
+export type {PronunciationRules, SupertonicOptions} from './supertonic';
 export {withTemporaryWorkspace} from './temp';
 export {
   compileTimeline,
