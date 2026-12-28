@@ -523,6 +523,10 @@ test('STT TranscriptFileSttProvider + caching + alignment adapter work end-to-en
     assert.equal(aligned.length, 2);
     assert.equal(aligned[0].startMs, 0);
     assert.equal(aligned[1].endMs, 1800);
+    await writeFile(transcriptPath, JSON.stringify({segments: [{text: '수정', start: 0, end: 1}]}));
+    const edited = await transcribeCached(stt, {audioPath: wavPath, language: 'ko-KR'}, {cacheDirectory: join(dir, 'stt-cache')});
+    assert.equal(edited.cacheHit, false);
+    assert.equal(edited.text, '수정');
   });
 });
 
