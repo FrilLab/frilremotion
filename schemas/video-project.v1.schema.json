@@ -247,7 +247,12 @@
             "image-with-text",
             "quote",
             "outro",
-            "chart"
+            "chart",
+            "notification-spotlight",
+            "step-flow",
+            "trigger-sequence",
+            "route-comparison",
+            "shield-summary"
           ]
         },
         "text": { "type": "string", "minLength": 1 },
@@ -351,6 +356,29 @@
                   "secondaryValue": { "type": "number" },
                   "color": { "type": "string" }
                 }
+              }
+            }
+          }
+        },
+        "visual": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "enum": [
+                "notification-spotlight",
+                "step-flow",
+                "trigger-sequence",
+                "route-comparison",
+                "shield-summary"
+              ]
+            },
+            "colors": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "danger": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                "safe": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
               }
             }
           }

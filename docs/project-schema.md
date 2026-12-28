@@ -31,6 +31,7 @@ Supported `layout` values:
 - Core text/narrative: `title`, `headline`, `text`, `plain`, `highlight`, `card`, `warning`, `code`, `comparison`, `quote`, `outro`
 - Media: `image`, `image-with-text`
 - Data visualization: `chart` (requires `chart` payload with `kind: 'bar' | 'line' | 'counter' | 'comparison'`)
+- Illustrated, opt-in (each requires a `visual` payload whose `kind` matches the layout): `notification-spotlight`, `step-flow`, `trigger-sequence`, `route-comparison`, `shield-summary`. All wording comes from the project, colours follow the theme, and `visual.colors` (`danger`, `safe`) changes the status colours per scene. Projects that do not use these layouts are unaffected.
 
 Optional per-scene attachments:
 - `character`: Custom local image/SVG asset or `{ "builtin": "vector-presenter", "pose": "...", "expression": "..." }`.

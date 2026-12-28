@@ -81,6 +81,8 @@ export type {
   SceneSoundTrigger,
   SceneTransition,
   SceneTransitionType,
+  SceneVisual,
+  SceneVisualIcon,
   SoundCueDefinition,
   SourceAttribution,
   VideoProject,

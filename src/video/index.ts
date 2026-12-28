@@ -27,3 +27,13 @@ export {getSceneRenderer, listSceneLayouts, registerSceneLayout} from './scenes/
 export type {SceneRenderer, SceneRendererContext} from './scenes/registry';
 export {detectAspectProfile, getResponsiveTokens, KOREAN_TEXT_STYLE} from './tokens';
 export type {AspectProfile, ResponsiveTokens} from './tokens';
+export {
+  NotificationSpotlightScene,
+  RouteComparisonScene,
+  ShieldSummaryScene,
+  StepFlowScene,
+  TriggerSequenceScene,
+} from './visuals/ExplainerScenes';
+export {clamp01, easeInOutCubic, easeOutBack, easeOutCubic, easeOutQuint, frameWave, progressBetween, pulseBell} from './visuals/easing';
+export {AnimatedCheckIcon, AnimatedCrossIcon, VisualIcon} from './visuals/icons';
+export type {VisualIconKind} from './visuals/icons';

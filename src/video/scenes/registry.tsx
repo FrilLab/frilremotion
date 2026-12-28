@@ -2,6 +2,13 @@ import React from 'react';
 import {staticFile} from 'remotion';
 import {DataVizScene} from '../charts/DataVizScene';
 import {CodeBlock, ComparisonLayout, HighlightText, ImageReveal, InformationCard, KineticHeadline} from '../components';
+import {
+  NotificationSpotlightScene,
+  RouteComparisonScene,
+  ShieldSummaryScene,
+  StepFlowScene,
+  TriggerSequenceScene,
+} from '../visuals/ExplainerScenes';
 import {KOREAN_TEXT_STYLE, type ResponsiveTokens} from '../tokens';
 import {getSceneRenderer, listSceneLayouts, registerSceneLayout, type SceneRenderer, type SceneRendererContext} from './store';
 
@@ -330,3 +337,68 @@ registerSceneLayout('chart', ({scene, tokens, accent, secondaryAccent, foregroun
     ) : null}
   </div>
 ));
+
+registerSceneLayout('notification-spotlight', ({scene, tokens, accent, secondaryAccent, foreground}) =>
+  scene.visual?.kind === 'notification-spotlight' ? (
+    <NotificationSpotlightScene
+      scene={scene}
+      visual={scene.visual}
+      tokens={tokens}
+      accent={accent}
+      secondaryAccent={secondaryAccent}
+      foreground={foreground}
+    />
+  ) : null,
+);
+
+registerSceneLayout('step-flow', ({scene, tokens, accent, secondaryAccent, foreground}) =>
+  scene.visual?.kind === 'step-flow' ? (
+    <StepFlowScene
+      scene={scene}
+      visual={scene.visual}
+      tokens={tokens}
+      accent={accent}
+      secondaryAccent={secondaryAccent}
+      foreground={foreground}
+    />
+  ) : null,
+);
+
+registerSceneLayout('trigger-sequence', ({scene, tokens, accent, secondaryAccent, foreground}) =>
+  scene.visual?.kind === 'trigger-sequence' ? (
+    <TriggerSequenceScene
+      scene={scene}
+      visual={scene.visual}
+      tokens={tokens}
+      accent={accent}
+      secondaryAccent={secondaryAccent}
+      foreground={foreground}
+    />
+  ) : null,
+);
+
+registerSceneLayout('route-comparison', ({scene, tokens, accent, secondaryAccent, foreground}) =>
+  scene.visual?.kind === 'route-comparison' ? (
+    <RouteComparisonScene
+      scene={scene}
+      visual={scene.visual}
+      tokens={tokens}
+      accent={accent}
+      secondaryAccent={secondaryAccent}
+      foreground={foreground}
+    />
+  ) : null,
+);
+
+registerSceneLayout('shield-summary', ({scene, tokens, accent, secondaryAccent, foreground}) =>
+  scene.visual?.kind === 'shield-summary' ? (
+    <ShieldSummaryScene
+      scene={scene}
+      visual={scene.visual}
+      tokens={tokens}
+      accent={accent}
+      secondaryAccent={secondaryAccent}
+      foreground={foreground}
+    />
+  ) : null,
+);
