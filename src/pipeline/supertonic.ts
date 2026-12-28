@@ -20,7 +20,10 @@ export type SupertonicOptions = {
   pythonPath: string;
   /** Directory holding the downloaded model (`onnx/`, `voice_styles/`). */
   modelDirectory: string;
-  /** Built-in style, `F1`..`F5` or `M1`..`M5`. A narration-level `voice` of that form wins. */
+  /**
+   * Built-in style, `F1`..`F5` or `M1`..`M5`, for narration without its own `voice`.
+   * There is no built-in or machine-wide default: every video chooses its voice.
+   */
   voice?: string;
   /** Style that wins over any narration-level `voice`, for example from a CLI flag. */
   forcedVoice?: string;
@@ -42,18 +45,16 @@ export class SupertonicSpeechProvider implements SpeechProvider {
   readonly engineVersion = 'supertonic-3';
   readonly billable = false;
   readonly termsUrl = 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE';
-  private readonly voice: string;
   private readonly steps: number;
   private readonly seed: number;
 
   constructor(private readonly options: SupertonicOptions) {
-    this.voice = options.voice ?? 'F1';
     this.steps = options.steps ?? 16;
     this.seed = options.seed ?? 0;
     if (!options.pythonPath.trim() || !options.modelDirectory.trim()) {
       throw new Error('Supertonic needs both a Python path and a model directory');
     }
-    for (const voice of [this.voice, options.forcedVoice]) {
+    for (const voice of [options.voice, options.forcedVoice]) {
       if (voice !== undefined && !VOICE_PATTERN.test(voice)) throw new Error(`Unknown Supertonic voice: ${voice}`);
     }
     if (!Number.isInteger(this.steps) || this.steps < 1 || this.steps > 100) {
@@ -74,7 +75,6 @@ export class SupertonicSpeechProvider implements SpeechProvider {
       throw new Error('Set FRILREMOTION_SUPERTONIC_PYTHON and SUPERTONIC_CACHE_DIR (see scripts/tts/install-supertonic.sh)');
     }
     return new SupertonicSpeechProvider({
-      ...(env.FRILREMOTION_SUPERTONIC_VOICE ? {voice: env.FRILREMOTION_SUPERTONIC_VOICE} : {}),
       ...overrides,
       pythonPath,
       modelDirectory,
@@ -82,8 +82,10 @@ export class SupertonicSpeechProvider implements SpeechProvider {
   }
 
   private resolveVoice(request: SpeechRequest): string {
-    if (this.options.forcedVoice) return this.options.forcedVoice;
-    return request.voice && VOICE_PATTERN.test(request.voice) ? request.voice : this.voice;
+    const requested = request.voice && VOICE_PATTERN.test(request.voice) ? request.voice : undefined;
+    const voice = this.options.forcedVoice ?? requested ?? this.options.voice;
+    if (!voice) throw new Error('Choose a Supertonic voice (F1-F5, M1-M5) with narration.voice or --tts-voice');
+    return voice;
   }
 
   private spokenText(request: SpeechRequest): string {

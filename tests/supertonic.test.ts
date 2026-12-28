@@ -44,11 +44,11 @@ test('Supertonic provider sends spoken text and caches by voice', async () => {
 test('Supertonic failures report the engine error and cache nothing', async () => {
   await withTemporaryWorkspace(async (dir) => {
     const scriptPath = await fakeEngine(dir, `console.error('FileNotFoundError: model missing');process.exit(1);`);
-    const provider = new SupertonicSpeechProvider({pythonPath: process.execPath, modelDirectory: '/none', scriptPath});
+    const provider = new SupertonicSpeechProvider({pythonPath: process.execPath, modelDirectory: '/none', scriptPath, voice: 'F1'});
     const cacheDirectory = join(dir, 'cache');
     await assert.rejects(synthesizeCached(provider, {text: '안녕', language: 'ko'}, {cacheDirectory}), /exit 1.*model missing/);
     assert.deepEqual(await readdir(cacheDirectory), []);
-    const missing = new SupertonicSpeechProvider({pythonPath: join(dir, 'nope'), modelDirectory: '/none', scriptPath});
+    const missing = new SupertonicSpeechProvider({pythonPath: join(dir, 'nope'), modelDirectory: '/none', scriptPath, voice: 'F1'});
     await assert.rejects(missing.synthesize({text: '안녕', language: 'ko'}), /Could not run Supertonic/);
   });
 });
@@ -57,8 +57,9 @@ test('Supertonic configuration comes from the environment and is validated', () 
   assert.throws(() => SupertonicSpeechProvider.fromEnvironment({}), /FRILREMOTION_SUPERTONIC_PYTHON/);
   assert.throws(() => new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', voice: 'X9'}), /Unknown Supertonic voice/);
   assert.throws(() => new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', steps: 0}), /steps/);
-  const provider = SupertonicSpeechProvider.fromEnvironment({FRILREMOTION_SUPERTONIC_PYTHON: 'p', SUPERTONIC_CACHE_DIR: 'm', FRILREMOTION_SUPERTONIC_VOICE: 'M2'});
-  assert.equal(provider.resolveCacheIdentity({text: 'a', language: 'ko'}).resolvedVoice, 'M2');
+  const provider = SupertonicSpeechProvider.fromEnvironment({FRILREMOTION_SUPERTONIC_PYTHON: 'p', SUPERTONIC_CACHE_DIR: 'm'});
+  assert.throws(() => provider.resolveCacheIdentity({text: 'a', language: 'ko'}), /Choose a Supertonic voice/);
+  assert.throws(() => provider.resolveCacheIdentity({text: 'a', language: 'ko', voice: 'Yuna'}), /Choose a Supertonic voice/);
   const request = {text: 'a', language: 'ko', voice: 'F3'};
   assert.equal(provider.resolveCacheIdentity(request).resolvedVoice, 'F3');
   const forced = new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', forcedVoice: 'F5'});

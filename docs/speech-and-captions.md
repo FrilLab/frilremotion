@@ -37,6 +37,7 @@ npm run video:render -- project.json --tts-provider supertonic --tts-voice F5
 
 - Rendering never downloads anything: a missing model or interpreter fails with the underlying reason, and cached audio is left alone.
 - The model weights, Python environment and generated audio stay outside Git.
+- Every video picks its own voice with `narration.voice` or `--tts-voice`; there is no default, so a missing voice is an error.
 - Voice, steps, seed and the spoken text are part of the cache key.
 - `pronunciations` maps written forms to spoken forms for synthesis only (`{'3D': '쓰리디'}`); captions keep the written form.
 - Licenses differ: the `supertonic` package is MIT, the model weights are OpenRAIL-M with use-based restrictions. Review the model license before publishing generated speech.
