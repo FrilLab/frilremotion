@@ -2,7 +2,7 @@
   "name": "frilremotion",
   "version": "0.1.0",
   "private": true,
-  "description": "Reusable video components and motion primitives built with Remotion.",
+  "description": "AI-first reusable video components, GSAP motion primitives, and local production pipeline built with Remotion.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,14 +11,23 @@
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "frilremotion": "scripts/cli.mjs"
+  },
   "scripts": {
     "dev": "remotion studio src/index.ts",
+    "lint": "node scripts/lint.mjs",
     "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
     "test": "tsx --test tests/**/*.test.ts",
+    "test:unit": "tsx --test tests/pipeline.test.ts tests/core-features.test.ts",
     "video:validate": "tsx scripts/video.ts validate",
     "video:render": "tsx scripts/video.ts render",
     "video:batch": "tsx scripts/video.ts batch",
     "video:still": "tsx scripts/video.ts still",
+    "video:thumbnail": "tsx scripts/video.ts thumbnail",
+    "video:gif": "tsx scripts/video.ts gif",
+    "video:schema": "tsx scripts/video.ts schema",
     "render:smoke": "remotion render src/index.ts SmokeTest out/smoke.mp4",
     "registry:sync": "node scripts/registry.mjs --write",
     "registry:check": "node scripts/registry.mjs"

@@ -1,3 +1,5 @@
+import type {AudioControls} from './project';
+
 export type SpeechInterval = {startFrame: number; durationInFrames: number};
 
 export type MusicEnvelope = {
@@ -8,14 +10,27 @@ export type MusicEnvelope = {
   fadeInFrames: number;
   fadeOutFrames: number;
   totalFrames: number;
+  muted?: boolean;
 };
 
-/** A pure per-frame volume envelope for background music and narration ducking. */
+export type TrackEnvelope = {
+  gain: number;
+  muted?: boolean;
+  fadeInFrames?: number;
+  fadeOutFrames?: number;
+  totalFrames: number;
+};
+
+/**
+ * Pure per-frame volume envelope for background music and narration ducking.
+ * Safe in both Node and Remotion browser render contexts.
+ */
 export const musicGainAtFrame = (
   frame: number,
   speech: readonly SpeechInterval[],
   envelope: MusicEnvelope,
 ): number => {
+  if (envelope.muted) return 0;
   const boundedFrame = Math.max(0, Math.min(envelope.totalFrames, frame));
   let fade = 1;
   if (envelope.fadeInFrames > 0) fade = Math.min(fade, boundedFrame / envelope.fadeInFrames);
@@ -42,4 +57,73 @@ export const musicGainAtFrame = (
   }
 
   return Math.max(0, Math.min(1, envelope.gain * fade * duck));
+};
+
+/** Pure per-frame volume envelope for narration or sound effect clips. */
+export const trackGainAtFrame = (frame: number, envelope: TrackEnvelope): number => {
+  if (envelope.muted || envelope.gain <= 0) return 0;
+  const totalFrames = Math.max(1, envelope.totalFrames);
+  const boundedFrame = Math.max(0, Math.min(totalFrames, frame));
+  let fade = 1;
+  const fadeIn = envelope.fadeInFrames ?? 0;
+  const fadeOut = envelope.fadeOutFrames ?? 0;
+  if (fadeIn > 0) fade = Math.min(fade, boundedFrame / fadeIn);
+  if (fadeOut > 0) fade = Math.min(fade, Math.max(0, (totalFrames - boundedFrame) / fadeOut));
+  return Math.max(0, Math.min(2, envelope.gain * fade));
+};
+
+export type TrackCategory = 'narration' | 'background' | 'sfx';
+
+/**
+ * Compute effective track gain from project AudioControls with optional clip-guard headroom.
+ * When `clipGuard` is enabled and multiple simultaneous tracks sum above 1.0,
+ * gains are scaled down smoothly to prevent digital clipping.
+ */
+export const resolveEffectiveTrackGain = (
+  category: TrackCategory,
+  baseGain: number,
+  controls?: AudioControls,
+  simultaneousGainSum?: number,
+): number => {
+  const master = controls?.masterGain ?? 1;
+  if (master <= 0 || baseGain <= 0) return 0;
+  if (category === 'narration') {
+    if (controls?.narrationMuted) return 0;
+    baseGain *= controls?.narrationVolume ?? 1;
+  } else if (category === 'background') {
+    if (controls?.backgroundMuted) return 0;
+    baseGain *= controls?.backgroundVolume ?? 1;
+  } else {
+    if (controls?.sfxEnabled === false || controls?.sfxMuted) return 0;
+    baseGain *= controls?.sfxVolume ?? 1;
+  }
+  let effective = baseGain * master;
+  const clipGuard = controls?.clipGuard ?? true;
+  if (clipGuard && simultaneousGainSum !== undefined && simultaneousGainSum > 1) {
+    effective = effective / simultaneousGainSum;
+  }
+  return Math.max(0, Math.min(clipGuard ? 1 : 2, effective));
+};
+
+/**
+ * Deterministic 32-bit FNV-1a hash used for reproducible sound variation selection.
+ * Pure JS so identical inputs always select the identical variation across platforms and renders.
+ */
+export const deterministicHash32 = (seed: string): number => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+};
+
+/** Select a deterministic audio variation for a given seed. */
+export const selectDeterministicVariation = <T>(candidates: readonly T[], seed: string): T => {
+  if (candidates.length === 0) {
+    throw new RangeError('selectDeterministicVariation requires at least one candidate');
+  }
+  if (candidates.length === 1) return candidates[0];
+  const index = deterministicHash32(seed) % candidates.length;
+  return candidates[index];
 };

@@ -20,7 +20,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
+      - run: npm run build
       - run: npm run registry:check
-      - run: npm run render:smoke
+      - run: npm run test:unit
+      - name: Render smoke test
+        if: github.event_name == 'push' || github.event_name == 'merge_group' || contains(github.event.pull_request.labels.*.name, 'render-test')
+        run: npm run render:smoke
