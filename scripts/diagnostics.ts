@@ -19,7 +19,7 @@ export function failure(error: unknown, command: string) {
     : errno === 'ENOENT' ? 'FILE_NOT_FOUND' : errno === 'EEXIST' ? 'FILE_EXISTS'
     : /TTS|speech|supertonic|synthesi/i.test(message) ? 'SPEECH_FAILED'
     : /caption/i.test(message) ? 'CAPTION_INVALID'
-    : ['render','gif','thumbnail','still','storyboard'].includes(command) ? 'RENDER_FAILED' : 'PREPARATION_FAILED';
+    : ['render','preview','gif','thumbnail','still','storyboard'].includes(command) ? 'RENDER_FAILED' : 'PREPARATION_FAILED';
   const issues = error instanceof ProjectValidationError ? error.issues : [message];
   const errors = issues.map(detail => {
     const path = detail.match(/^(?:[\w.[\]-]+|\/\S+)(?= )/)?.[0];

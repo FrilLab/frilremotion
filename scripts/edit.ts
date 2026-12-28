@@ -7,7 +7,7 @@ import type {SceneLayer} from '../src/pipeline/layers';
 import type {PreparedResult} from '../src/pipeline/prepare';
 import {inspectQuality} from '../src/pipeline/quality';
 
-export const revision = (source: string) => createHash('sha256').update(source).digest('hex');
+export const revision = (source: string | Buffer) => createHash('sha256').update(source).digest('hex');
 export const operations = {
   addScene: ['scene', 'beforeId?'], removeScene: ['sceneId'], moveScene: ['sceneId', 'beforeId?'],
   duplicateScene: ['sceneId', 'newId', 'beforeId?'], updateScene: ['sceneId', 'changes'],

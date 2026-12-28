@@ -43,6 +43,8 @@ export interface SttProvider {
   readonly id: string;
   readonly billable: boolean;
   readonly termsUrl: string;
+  /** Include provider inputs beyond the audio, language and explicit model. */
+  resolveCacheIdentity?(request: SttRequest): string | Promise<string>;
   transcribe(request: SttRequest, signal?: AbortSignal): Promise<SttResult>;
 }
 
@@ -58,8 +60,10 @@ export const transcribeCached = async (
   options: {cacheDirectory: string; signal?: AbortSignal},
 ): Promise<CachedSttResult> => {
   const audioBytes = await readFile(request.audioPath);
+  const identity = await provider.resolveCacheIdentity?.(request);
   const cacheKey = hashBytes(audioBytes, JSON.stringify({
     provider: provider.id,
+    identity,
     language: request.language,
     model: request.model ?? '',
   }));
@@ -77,6 +81,9 @@ export const transcribeCached = async (
   }
 
   const result = await provider.transcribe(request, options.signal);
+  if (identity !== undefined && identity !== await provider.resolveCacheIdentity?.(request)) {
+    throw new Error('Transcription inputs changed during processing. Retry with a stable transcript.');
+  }
   const tmpPath = `${cachePath}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(tmpPath, `${JSON.stringify(result, null, 2)}\n`, {flag: 'wx'});
@@ -166,12 +173,21 @@ export class TranscriptFileSttProvider implements SttProvider {
 
   constructor(private readonly transcriptMap: ReadonlyMap<string, string>) {}
 
-  async transcribe(request: SttRequest): Promise<SttResult> {
+  private transcript(request: SttRequest) {
     const transcriptPath = this.transcriptMap.get(request.audioPath) ?? this.transcriptMap.get(basename(request.audioPath));
     if (!transcriptPath) {
       throw new Error(`No transcript file mapped for audio ${basename(request.audioPath)}`);
     }
-    return parseSttTranscriptFile(transcriptPath, request.language);
+    return transcriptPath;
+  }
+
+  async resolveCacheIdentity(request: SttRequest) {
+    const path = this.transcript(request);
+    return hashBytes(await readFile(path), extname(path).toLowerCase());
+  }
+
+  async transcribe(request: SttRequest): Promise<SttResult> {
+    return parseSttTranscriptFile(this.transcript(request), request.language);
   }
 }
 
@@ -185,6 +201,10 @@ export class LocalWhisperCliSttProvider implements SttProvider {
   readonly termsUrl = 'https://github.com/openai/whisper/blob/main/LICENSE';
 
   constructor(private readonly binaryPath = 'whisper', private readonly defaultModel = 'base') {}
+
+  resolveCacheIdentity(request: SttRequest) {
+    return JSON.stringify([this.binaryPath, request.model ?? this.defaultModel]);
+  }
 
   async transcribe(request: SttRequest, signal?: AbortSignal): Promise<SttResult> {
     return withTemporaryWorkspace(async (outDir) => {

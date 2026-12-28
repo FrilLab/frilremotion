@@ -65,4 +65,3 @@ test('public CLI init, dry run, invalid rollback, backup and stale revision hand
     assert.equal((await readProjectFile(path)).scenes[0].text,'수정');
   });
 });
-
