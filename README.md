@@ -88,3 +88,5 @@ npm run render:smoke   # Minimal SmokeTest MP4 render
 - **Remotion**: Subject to the [Remotion License](https://www.remotion.dev/docs/terms).
 - **GSAP**: Subject to the [GSAP Standard License](https://gsap.com/licensing).
 - **FFmpeg / H.264 / AAC**: Subject to [FFmpeg legal terms](https://ffmpeg.org/legal.html).
+
+See [Local production CLI](docs/production-cli.md) for capability discovery, ID-based edits and validation, and [Independent layers](docs/motion-and-scenes.md#independent-layers) for composition.

@@ -1,3 +1,9 @@
+import {catalog, catalogCommands, doctor, root, schema, speechNames} from './catalog';
+import {editFile, revision} from './edit';
+import {CliUsageError, failure} from './diagnostics';
+import {inspectQuality} from '../src/pipeline/quality';
+import {validateProject, type VideoProject} from '../src/pipeline/project';
+export {CliUsageError} from './diagnostics';
 import {randomUUID} from 'node:crypto';
 import {execFile as execFileCallback} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -18,14 +24,7 @@ import {SupertonicSpeechProvider} from '../src/pipeline/supertonic';
 import {withTemporaryWorkspace} from '../src/pipeline/temp';
 
 const execFile = promisify(execFileCallback);
-const projectEntryPoint = resolve(process.cwd(), 'src/index.ts');
-
-export class CliUsageError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'CliUsageError';
-  }
-}
+const projectEntryPoint = resolve(root, 'src/index.ts');
 
 type RenderOptions = {
   output: string;
@@ -83,6 +82,8 @@ type RenderReport = {
   peakProcessTreeRssBytes: number;
   peakTemporaryBytes: number;
   stagedAssetBytes: number;
+  speechCache: {hits:number;misses:number};
+  quality: ReturnType<typeof inspectQuality>;
   concurrency: number;
   warnings: string[];
 };
@@ -106,7 +107,10 @@ const parseFlags = (args: string[]): {positionals: string[]; flags: Map<string, 
     }
     const [rawKey, inlineValue] = arg.slice(2).split('=', 2);
     if (!rawKey) throw new CliUsageError(`Invalid option: ${arg}`);
-    if (inlineValue !== undefined) flags.set(rawKey, inlineValue);
+    if (['json','compact','result-json','dry-run','apply','overwrite','no-sfx','no-srt','estimate-captions','resume','prepared'].includes(rawKey)) {
+      if (inlineValue !== undefined) throw new CliUsageError(`--${rawKey} takes no value`);
+      flags.set(rawKey, true);
+    } else if (inlineValue !== undefined) flags.set(rawKey, inlineValue);
     else if (index + 1 < args.length && !args[index + 1].startsWith('--')) flags.set(rawKey, args[++index]);
     else flags.set(rawKey, true);
   }
@@ -284,7 +288,7 @@ const makeSpeechProvider = (flags: Map<string, string | true>, maxTtsCharacters?
   }
   if (selected === 'mock') return new MockSpeechProvider();
   if (selected !== 'google-cloud') {
-    throw new CliUsageError(`Unsupported TTS provider: ${selected}. Supported: google-cloud, macos-say, supertonic, mock.`);
+    throw new CliUsageError(`Unsupported TTS provider: ${selected}. Supported: ${speechNames.join(', ')}.`);
   }
   const apiKey = process.env.GOOGLE_TTS_API_KEY;
   if (!apiKey) throw new CliUsageError('Set GOOGLE_TTS_API_KEY in the local environment before explicitly selecting Google Cloud TTS.');
@@ -599,6 +603,8 @@ export const renderProjectFile = async (projectPathInput: string, options: Rende
         peakProcessTreeRssBytes: resourceUsage.peakProcessTreeRssBytes,
         peakTemporaryBytes: resourceUsage.peakTemporaryBytes,
         stagedAssetBytes: prepared.copiedBytes,
+        speechCache: prepared.speechCache,
+        quality: inspectQuality(prepared.project),
         concurrency: options.concurrency,
         warnings: prepared.warnings,
       } satisfies RenderReport;
@@ -643,6 +649,11 @@ const printHelp = () => {
   process.stdout.write(`FrilRemotion AI-first local video production CLI
 
 Commands:
+  capabilities | doctor                    Machine catalog or local environment checks
+  components | motions | transitions | providers   list or describe <id> [--field NAME]
+  project init <file> [--id ID]           Create a minimal local project
+  project inspect <file>                  [--scene ID] [--fields id,text] [--prepared]
+  project edit <file> <patch>             Dry run by default. --apply [--backup PATH]
   validate  <project.json>                 Validate schema, assets, timeline, and audio metadata
   render    <project.json> [options]       Render MP4 video (plus optional thumbnail/SRT/VTT)
   still     <project.json> [options]       Render a PNG or JPEG thumbnail still (alias: thumbnail)
@@ -672,7 +683,7 @@ Common options:
   --batch-concurrency 1..4   Concurrent projects in batch mode, default 1 (sequential)
   --resume                   Skip projects whose output file already exists in batch mode
   --report PATH              Write JSON summary report to a file
-  --log-format text|json     Progress log format (or pass --json)
+  --result-json              Compact result or structured error on stdout, progress on stderr\n  --log-format text|json     Progress log format (or pass --json)
   --tts-provider NAME        Explicit TTS provider: google-cloud | macos-say | supertonic | mock
   --tts-voice NAME           Voice override: macos-say (Yuna/Samantha by language) or supertonic (F1-F5, M1-M5)
   --max-tts-characters N     Hard cumulative character budget (required for billable TTS)
@@ -700,7 +711,7 @@ const renderProjectInChildProcess = async (
   flags: Map<string, string | true>,
   signal?: AbortSignal,
 ): Promise<RenderReport> => {
-  const tsxBin = resolve(process.cwd(), 'node_modules/.bin/tsx');
+  const tsxBin = resolve(root, 'node_modules/.bin/tsx');
   const scriptPath = fileURLToPath(import.meta.url);
   const childArgs = [
     scriptPath,
@@ -721,10 +732,66 @@ const main = async () => {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h' || command === 'help') return printHelp();
   const {positionals, flags} = parseFlags(args);
+  const emit = (value: unknown) => process.stdout.write(JSON.stringify(value,null,flags.has('result-json') || flags.has('compact') ? undefined : 2) + '\n');
+  if (catalogCommands.includes(command)) {
+    emit(await catalog(command,positionals,flagValue(flags,'field')));
+    return;
+  }
+  if (command === 'doctor') {
+    const env = resolveCloudRenderEnv();
+    const cache = resolve(flagValue(flags,'cache-dir') ?? env.cacheDir);
+    emit(await doctor(cache,resolve(flagValue(flags,'output-dir') ?? env.outputDir),await directoryBytes(cache).catch(() => -1)));
+    return;
+  }
+  if (command === 'project') {
+    const [action,file,patch] = positionals;
+    if (!file || positionals.length !== (action === 'edit' ? 3 : 2)) throw new CliUsageError('Usage: project init|inspect <file> or project edit <file> <patch>');
+    const path = resolve(file);
+    if (action === 'init') {
+      const id = flagValue(flags,'id') ?? basename(path,extname(path));
+      const project = validateProject({schemaVersion:1,projectId:id,title:flagValue(flags,'title') ?? id,language:flagValue(flags,'language') ?? 'en',
+        output:{width:960,height:540,fps:24}, scenes:[{id:'intro',layout:'title',text:flagValue(flags,'title') ?? id,durationSeconds:2}]});
+      const source = JSON.stringify(project,null,2) + '\n';
+      await mkdir(dirname(path),{recursive:true});
+      await writeFile(path,source,{flag:'wx'});
+      emit({path,revision:revision(source)});
+      return;
+    }
+    const prepare = async (project: VideoProject) => {
+      const options = defaultOptions(flags);
+      if (options.tempParentDirectory) await mkdir(options.tempParentDirectory,{recursive:true});
+      return withTemporaryWorkspace(dir => prepareProject(project,path,{...options,publicDir:join(dir,'public')}),options.tempParentDirectory);
+    };
+    if (action === 'edit') {
+      if (flags.has('dry-run') && flags.has('apply')) throw new CliUsageError('Choose --apply or --dry-run');
+      emit(await editFile(path,resolve(patch),schema,prepare,flags.has('apply'),flagValue(flags,'backup')));
+      return;
+    }
+    if (action !== 'inspect') throw new CliUsageError('Expected project init, inspect or edit');
+    const source = await readFile(path,'utf8');
+    const raw = validateProject(JSON.parse(source));
+    const prepared = flags.has('prepared') ? await prepare(raw) : undefined;
+    const project = prepared?.project ?? raw;
+    const id = flagValue(flags,'scene');
+    const selected = project.scenes.filter(s => id === undefined || s.id === id);
+    if (!selected.length) throw new CliUsageError(`Unknown scene ${id}`);
+    const fields = flagValue(flags,'fields')?.split(',');
+    const scenes = selected.map(s => {
+      if (fields) {
+        for (const key of fields) if (!Object.hasOwn(schema.$defs.scene.properties,key) && !(prepared && ['startFrame','durationInFrames','transitionOverlapFrames'].includes(key))) throw new CliUsageError(`Unknown field ${key}`);
+        return Object.fromEntries(Object.entries(s).filter(([k]) => fields.includes(k)));
+      }
+      if (id) return s;
+      return {id:s.id,layout:s.layout,durationSeconds:s.durationSeconds,layers:s.layers?.map(l => l.id),
+        ...('startFrame' in s && 'durationInFrames' in s ? {startFrame:s.startFrame,durationInFrames:s.durationInFrames} : {})};
+    });
+    emit({projectId:raw.projectId,revision:revision(source),output:raw.output,scenes,
+      durationInFrames:prepared?.project.durationInFrames,speechCache:prepared?.speechCache,quality:prepared && inspectQuality(prepared.project)});
+    return;
+  }
 
   if (command === 'schema') {
-    const schemaPath = resolve(process.cwd(), 'schemas/video-project.v1.schema.json');
-    process.stdout.write(await readFile(schemaPath, 'utf8'));
+    emit(schema);
     return;
   }
 
@@ -733,6 +800,7 @@ const main = async () => {
     const path = resolve(positionals[0]);
     const project = await readProjectFile(path);
     const defaults = defaultOptions(flags);
+    if (defaults.tempParentDirectory) await mkdir(defaults.tempParentDirectory,{recursive:true});
     const result = await withTemporaryWorkspace(async (workspace) => prepareProject(project, path, {
       publicDir: join(workspace, 'public'),
       cacheDirectory: defaults.cacheDirectory,
@@ -744,6 +812,8 @@ const main = async () => {
     }), defaults.tempParentDirectory);
     const summary = {
       valid: true,
+      quality: inspectQuality(result.project),
+      speechCache: result.speechCache,
       projectId: result.project.projectId,
       title: result.project.title,
       output: result.project.output,
@@ -755,7 +825,7 @@ const main = async () => {
       stagedAssetBytes: result.copiedBytes,
       warnings: result.warnings,
     };
-    process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+    emit(summary);
     return;
   }
 
@@ -786,7 +856,7 @@ const main = async () => {
       await mkdir(dirname(resolve(reportPath)), {recursive: true});
       await writeFile(resolve(reportPath), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
     }
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    emit(report);
     return;
   }
 
@@ -836,7 +906,7 @@ const main = async () => {
         await mkdir(dirname(resolve(reportPath)), {recursive: true});
         await writeFile(resolve(reportPath), `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
       }
-      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+      emit(payload);
       if (summary.failed > 0) process.exitCode = 1;
       else if (summary.cancelled > 0) process.exitCode = 130;
     } finally {
@@ -850,17 +920,8 @@ const main = async () => {
 };
 
 main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  if (error instanceof CliUsageError || error instanceof ProjectValidationError) {
-    process.stderr.write(`${message}\n`);
-    process.exitCode = 2;
-    return;
-  }
-  if (/cancelled|interrupted/i.test(message)) {
-    process.stderr.write(`${message}\n`);
-    process.exitCode = 130;
-    return;
-  }
-  process.stderr.write(`${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
-  process.exitCode = 1;
+  const result = failure(error,process.argv[2]);
+  process.exitCode = result.exitCode;
+  if (process.argv.includes('--result-json')) process.stdout.write(JSON.stringify(result) + '\n');
+  else process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
 });
