@@ -14,6 +14,7 @@ import {ProjectValidationError, secondsToFrames} from '../src/pipeline/project';
 import type {PreparedProject} from '../src/pipeline/project';
 import {GoogleCloudTtsProvider, MacOsSaySpeechProvider, MockSpeechProvider} from '../src/pipeline/speech';
 import type {SpeechProvider} from '../src/pipeline/speech';
+import {SupertonicSpeechProvider} from '../src/pipeline/supertonic';
 import {withTemporaryWorkspace} from '../src/pipeline/temp';
 
 const execFile = promisify(execFileCallback);
@@ -273,9 +274,17 @@ const makeSpeechProvider = (flags: Map<string, string | true>, maxTtsCharacters?
     const voice = flagValue(flags, 'tts-voice');
     return new MacOsSaySpeechProvider('Yuna', 'Samantha', voice);
   }
+  if (selected === 'supertonic') {
+    const voice = flagValue(flags, 'tts-voice');
+    try {
+      return SupertonicSpeechProvider.fromEnvironment(process.env, voice ? {forcedVoice: voice} : {});
+    } catch (error) {
+      throw new CliUsageError(error instanceof Error ? error.message : String(error));
+    }
+  }
   if (selected === 'mock') return new MockSpeechProvider();
   if (selected !== 'google-cloud') {
-    throw new CliUsageError(`Unsupported TTS provider: ${selected}. Supported: google-cloud, macos-say, mock.`);
+    throw new CliUsageError(`Unsupported TTS provider: ${selected}. Supported: google-cloud, macos-say, supertonic, mock.`);
   }
   const apiKey = process.env.GOOGLE_TTS_API_KEY;
   if (!apiKey) throw new CliUsageError('Set GOOGLE_TTS_API_KEY in the local environment before explicitly selecting Google Cloud TTS.');
@@ -664,8 +673,8 @@ Common options:
   --resume                   Skip projects whose output file already exists in batch mode
   --report PATH              Write JSON summary report to a file
   --log-format text|json     Progress log format (or pass --json)
-  --tts-provider NAME        Explicit TTS provider: google-cloud | macos-say | mock
-  --tts-voice NAME           Optional voice override for macos-say (default: Yuna for ko, Samantha for en)
+  --tts-provider NAME        Explicit TTS provider: google-cloud | macos-say | supertonic | mock
+  --tts-voice NAME           Voice override: macos-say (Yuna/Samantha by language) or supertonic (F1-F5, M1-M5)
   --max-tts-characters N     Hard cumulative character budget (required for billable TTS)
   --cache-dir PATH           Speech audio cache directory
   --crf 0..51                H.264 quality, default 18
