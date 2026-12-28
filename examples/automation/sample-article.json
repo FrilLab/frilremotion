@@ -1,0 +1,30 @@
+{
+  "projectId": "windmill-sample-briefing",
+  "title": "자동화 파이프라인 샘플",
+  "category": "AUTOMATION DEMO",
+  "language": "ko-KR",
+  "aspectRatio": "9:16",
+  "headline": "기사 JSON에서\n쇼츠 MP4까지 자동 변환",
+  "subheadline": "Windmill 비대화형 워크플로 데모",
+  "sections": [
+    {
+      "id": "step-1",
+      "label": "1단계",
+      "heading": "구조화된 기사 데이터를 입력합니다",
+      "body": "제목, 핵심 요약, 대응 단계가 프로젝트 v1 스키마로 자동 변환됩니다.",
+      "durationSeconds": 4
+    },
+    {
+      "id": "step-2",
+      "label": "2단계",
+      "heading": "검증 후 로컬에서 결정적으로 렌더링합니다",
+      "body": "출력 MP4, 썸네일, 자막 파일 경로와 종료 코드를 JSON으로 반환합니다.",
+      "durationSeconds": 4
+    }
+  ],
+  "outro": {
+    "heading": "외부 업로드는 워크플로가 담당합니다",
+    "cta": "FrilRemotion CLI",
+    "durationSeconds": 3
+  }
+}

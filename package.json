@@ -28,6 +28,9 @@
     "video:thumbnail": "tsx scripts/video.ts thumbnail",
     "video:gif": "tsx scripts/video.ts gif",
     "video:schema": "tsx scripts/video.ts schema",
+    "example:validate": "tsx scripts/video.ts validate examples/security-news/project.json",
+    "example:render": "tsx scripts/video.ts render examples/security-news/project.json --output out/security-news.mp4 --thumbnail out/security-news.png --vtt out/security-news.vtt --concurrency 1 --overwrite",
+    "example:render:macos": "tsx scripts/video.ts render examples/security-news/project-macos-voice.json --tts-provider macos-say --output out/security-news-voice.mp4 --thumbnail out/security-news-voice.png --vtt out/security-news-voice.vtt --concurrency 1 --overwrite",
     "render:smoke": "remotion render src/index.ts SmokeTest out/smoke.mp4",
     "registry:sync": "node scripts/registry.mjs --write",
     "registry:check": "node scripts/registry.mjs"

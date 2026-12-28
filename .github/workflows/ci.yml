@@ -28,6 +28,10 @@ jobs:
       - run: npm run build
       - run: npm run registry:check
       - run: npm run test:unit
+      - run: npm run example:validate
+      - run: npm run video:validate -- examples/educational/project.json
+      - run: npm run video:validate -- examples/product-introduction/project.json
+      - run: npm run video:validate -- examples/invitation/project.json
       - name: Render smoke test
         if: github.event_name == 'push' || github.event_name == 'merge_group' || contains(github.event.pull_request.labels.*.name, 'render-test')
         run: npm run render:smoke
