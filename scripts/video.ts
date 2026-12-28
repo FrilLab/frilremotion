@@ -277,7 +277,7 @@ const makeSpeechProvider = (flags: Map<string, string | true>, maxTtsCharacters?
   if (selected === 'supertonic') {
     const voice = flagValue(flags, 'tts-voice');
     try {
-      return SupertonicSpeechProvider.fromEnvironment(process.env, voice ? {voice} : {});
+      return SupertonicSpeechProvider.fromEnvironment(process.env, voice ? {forcedVoice: voice} : {});
     } catch (error) {
       throw new CliUsageError(error instanceof Error ? error.message : String(error));
     }

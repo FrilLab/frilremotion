@@ -59,4 +59,9 @@ test('Supertonic configuration comes from the environment and is validated', () 
   assert.throws(() => new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', steps: 0}), /steps/);
   const provider = SupertonicSpeechProvider.fromEnvironment({FRILREMOTION_SUPERTONIC_PYTHON: 'p', SUPERTONIC_CACHE_DIR: 'm', FRILREMOTION_SUPERTONIC_VOICE: 'M2'});
   assert.equal(provider.resolveCacheIdentity({text: 'a', language: 'ko'}).resolvedVoice, 'M2');
+  const request = {text: 'a', language: 'ko', voice: 'F3'};
+  assert.equal(provider.resolveCacheIdentity(request).resolvedVoice, 'F3');
+  const forced = new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', forcedVoice: 'F5'});
+  assert.equal(forced.resolveCacheIdentity(request).resolvedVoice, 'F5');
+  assert.throws(() => new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', forcedVoice: 'Yuna'}), /Unknown Supertonic voice/);
 });

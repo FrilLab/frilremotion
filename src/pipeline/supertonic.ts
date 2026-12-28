@@ -22,6 +22,8 @@ export type SupertonicOptions = {
   modelDirectory: string;
   /** Built-in style, `F1`..`F5` or `M1`..`M5`. A narration-level `voice` of that form wins. */
   voice?: string;
+  /** Style that wins over any narration-level `voice`, for example from a CLI flag. */
+  forcedVoice?: string;
   /** Denoising steps, 1-100. Higher is slower and cleaner. */
   steps?: number;
   seed?: number;
@@ -51,7 +53,9 @@ export class SupertonicSpeechProvider implements SpeechProvider {
     if (!options.pythonPath.trim() || !options.modelDirectory.trim()) {
       throw new Error('Supertonic needs both a Python path and a model directory');
     }
-    if (!VOICE_PATTERN.test(this.voice)) throw new Error(`Unknown Supertonic voice: ${this.voice}`);
+    for (const voice of [this.voice, options.forcedVoice]) {
+      if (voice !== undefined && !VOICE_PATTERN.test(voice)) throw new Error(`Unknown Supertonic voice: ${voice}`);
+    }
     if (!Number.isInteger(this.steps) || this.steps < 1 || this.steps > 100) {
       throw new Error('Supertonic steps must be an integer from 1 to 100');
     }
@@ -78,6 +82,7 @@ export class SupertonicSpeechProvider implements SpeechProvider {
   }
 
   private resolveVoice(request: SpeechRequest): string {
+    if (this.options.forcedVoice) return this.options.forcedVoice;
     return request.voice && VOICE_PATTERN.test(request.voice) ? request.voice : this.voice;
   }
 
