@@ -34,6 +34,8 @@ export interface SpeechProvider {
   readonly billable: boolean;
   readonly isMock?: boolean;
   readonly termsUrl: string;
+  /** Optional provider-specific settings (e.g. resolved default/forced voice) included in the cache key. */
+  resolveCacheIdentity?(request: SpeechRequest): Record<string, string | number | boolean>;
   synthesize(request: SpeechRequest, signal?: AbortSignal): Promise<SpeechResult>;
 }
 
@@ -61,6 +63,7 @@ const canonicalRequest = (provider: SpeechProvider, request: SpeechRequest): str
   model: request.model ?? '',
   rate: request.rate ?? 1,
   providerOptions: request.providerOptions ?? {},
+  ...(provider.resolveCacheIdentity ? {providerIdentity: provider.resolveCacheIdentity(request)} : {}),
 });
 
 const hash = (value: string): string => createHash('sha256').update(value).digest('hex');
@@ -312,16 +315,24 @@ export class MacOsSaySpeechProvider implements SpeechProvider {
     private readonly forcedVoice?: string,
   ) {}
 
+  resolveVoice(request: SpeechRequest): string {
+    const isKorean = request.language.toLowerCase().startsWith('ko');
+    return this.forcedVoice
+      ?? (request.voice && !request.voice.includes('-')
+        ? request.voice
+        : isKorean ? this.defaultKoreanVoice : this.defaultEnglishVoice);
+  }
+
+  resolveCacheIdentity(request: SpeechRequest): Record<string, string | number | boolean> {
+    return {resolvedVoice: this.resolveVoice(request)};
+  }
+
   async synthesize(request: SpeechRequest, signal?: AbortSignal): Promise<SpeechResult> {
     if (process.platform !== 'darwin') {
       throw new Error('MacOsSaySpeechProvider is only available on macOS');
     }
     if (signal?.aborted) throw new Error('TTS request cancelled');
-    const isKorean = request.language.toLowerCase().startsWith('ko');
-    const voice = this.forcedVoice
-      ?? (request.voice && !request.voice.includes('-')
-        ? request.voice
-        : isKorean ? this.defaultKoreanVoice : this.defaultEnglishVoice);
+    const voice = this.resolveVoice(request);
     const rateArgs = request.rate !== undefined && Math.abs(request.rate - 1) > 0.01
       ? ['-r', String(Math.round(190 * request.rate))]
       : [];

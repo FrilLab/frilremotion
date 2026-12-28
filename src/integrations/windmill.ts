@@ -1,99 +1,19 @@
-import type {VideoProject} from '../pipeline/project';
-import {validateProject} from '../pipeline/project';
-import {createExplanationScene, createNewsHeadlineScene, createOutroScene} from '../templates';
-
 /**
- * Automation input contract suitable for Windmill or other workflow orchestrators.
- * Transforms structured article/script JSON into a validated VideoProject without
- * embedding any channel branding, YouTube upload, or cloud storage side effects.
+ * Generic, content-agnostic request/response contract for non-interactive
+ * automation runners (e.g., Windmill or shell orchestrators invoking the CLI).
+ *
+ * Editorial/article-to-project assembly belongs in the consumer application
+ * or example scripts, never inside the reusable component core.
  */
-export type ArticleAutomationInput = {
-  projectId: string;
-  title: string;
-  category?: string;
-  language?: string;
-  aspectRatio?: '9:16' | '16:9' | '1:1' | '4:5';
-  fps?: number;
-  headline: string;
-  subheadline?: string;
-  sections: Array<{
-    id?: string;
-    label?: string;
-    heading: string;
-    body: string;
-    bullets?: string[];
-    durationSeconds?: number;
-    narrationText?: string;
-    narrationAudio?: string;
-  }>;
-  outro?: {
-    heading: string;
-    message?: string;
-    cta?: string;
-    durationSeconds?: number;
-    narrationText?: string;
-    narrationAudio?: string;
-  };
-  sources?: Array<{title?: string; url?: string; creator?: string; license?: string}>;
-  attribution?: string[];
-};
 
-const dimensionsForAspect = (aspectRatio: ArticleAutomationInput['aspectRatio']): {width: number; height: number} => {
-  switch (aspectRatio) {
-    case '16:9': return {width: 1920, height: 1080};
-    case '1:1': return {width: 1080, height: 1080};
-    case '4:5': return {width: 1080, height: 1350};
-    case '9:16':
-    default:
-      return {width: 1080, height: 1920};
-  }
-};
-
-export const articleToVideoProject = (input: ArticleAutomationInput): VideoProject => {
-  const {width, height} = dimensionsForAspect(input.aspectRatio ?? '9:16');
-  const fps = input.fps ?? 30;
-  const scenes = [
-    createNewsHeadlineScene({
-      id: 'opening',
-      category: input.category ?? 'BRIEFING',
-      headline: input.headline,
-      subheadline: input.subheadline,
-      durationSeconds: 4,
-    }),
-    ...input.sections.map((section, idx) => createExplanationScene({
-      id: section.id ?? `section-${idx + 1}`,
-      label: section.label ?? `POINT ${String(idx + 1).padStart(2, '0')}`,
-      heading: section.heading,
-      explanation: section.body,
-      bullets: section.bullets,
-      durationSeconds: section.durationSeconds ?? 6,
-      narrationText: section.narrationText,
-      narrationAudio: section.narrationAudio,
-    })),
-    createOutroScene({
-      id: 'outro',
-      heading: input.outro?.heading ?? input.title,
-      message: input.outro?.message,
-      cta: input.outro?.cta,
-      durationSeconds: input.outro?.durationSeconds ?? 4,
-      narrationText: input.outro?.narrationText,
-      narrationAudio: input.outro?.narrationAudio,
-    }),
-  ];
-
-  return validateProject({
-    schemaVersion: 1,
-    projectId: input.projectId,
-    title: input.title,
-    language: input.language ?? 'ko-KR',
-    output: {width, height, fps},
-    scenes,
-    metadata: {
-      aspectRatio: input.aspectRatio ?? '9:16',
-    },
-    ...(input.sources ? {sources: input.sources} : {}),
-    ...(input.attribution ? {attribution: input.attribution} : {}),
-  });
+export type AutomationRenderRequest = {
+  projectPath: string;
+  outputPath?: string;
+  thumbnailPath?: string;
+  vttPath?: string;
+  dryRun?: boolean;
+  includeSfx?: boolean;
+  overwrite?: boolean;
 };
 
 export type AutomationRenderResponse = {
@@ -107,4 +27,25 @@ export type AutomationRenderResponse = {
   durationSeconds?: number;
   warnings: string[];
   error?: string;
+};
+
+export const validateAutomationRenderRequest = (value: unknown): AutomationRenderRequest => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('AutomationRenderRequest must be an object');
+  }
+  const obj = value as Record<string, unknown>;
+  if (typeof obj.projectPath !== 'string' || !obj.projectPath.trim()) {
+    throw new Error('AutomationRenderRequest.projectPath must be a non-empty string');
+  }
+  for (const field of ['outputPath', 'thumbnailPath', 'vttPath'] as const) {
+    if (obj[field] !== undefined && (typeof obj[field] !== 'string' || !obj[field].trim())) {
+      throw new Error(`AutomationRenderRequest.${field} must be a non-empty string when provided`);
+    }
+  }
+  for (const field of ['dryRun', 'includeSfx', 'overwrite'] as const) {
+    if (obj[field] !== undefined && typeof obj[field] !== 'boolean') {
+      throw new Error(`AutomationRenderRequest.${field} must be a boolean when provided`);
+    }
+  }
+  return obj as unknown as AutomationRenderRequest;
 };

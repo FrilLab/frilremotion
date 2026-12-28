@@ -3,6 +3,7 @@ import {execFile as execFileCallback} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir, readdir, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, extname, join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {bundle} from '@remotion/bundler';
 import {makeCancelSignal, renderMedia, renderStill, selectComposition} from '@remotion/renderer';
 import {resolveCloudRenderEnv} from '../src/integrations/cloud';
@@ -41,7 +42,7 @@ type RenderOptions = {
   srt?: string;
   vtt?: string;
   captionsJson?: string;
-  includeSfx: boolean;
+  includeSfx?: boolean;
   estimateSubtitleChunks: boolean;
   concurrency: number;
   scale: number;
@@ -302,7 +303,7 @@ const defaultOptions = (flags: Map<string, string | true>): Omit<RenderOptions, 
     gifEndFrame: flags.has('end-frame') ? parseNumber(flagValue(flags, 'end-frame'), '--end-frame', 0, 999_999, true) : undefined,
     gifFps: flags.has('fps') ? parseNumber(flagValue(flags, 'fps'), '--fps', 1, 60, true) : undefined,
     gifLoop: flags.has('loop') ? parseNumber(flagValue(flags, 'loop'), '--loop', 0, 100, true) : 0,
-    includeSfx: !flags.has('no-sfx'),
+    includeSfx: flags.has('no-sfx') ? false : undefined,
     estimateSubtitleChunks: flags.has('estimate-captions'),
     concurrency: flags.has('concurrency') ? parseNumber(flagValue(flags, 'concurrency'), '--concurrency', 1, 8, true) : envCfg.concurrency,
     scale: flags.has('scale') ? parseNumber(flagValue(flags, 'scale'), '--scale', 0.1, 1) : 1,
@@ -673,6 +674,40 @@ Common options:
 `);
 };
 
+const forwardBatchRenderFlags = (flags: Map<string, string | true>): string[] => {
+  const excluded = new Set(['output', 'output-dir', 'batch-concurrency', 'resume', 'report']);
+  const forwarded: string[] = [];
+  for (const [key, value] of flags) {
+    if (excluded.has(key)) continue;
+    if (value === true) forwarded.push(`--${key}`);
+    else forwarded.push(`--${key}`, value);
+  }
+  return forwarded;
+};
+
+const renderProjectInChildProcess = async (
+  projectPath: string,
+  outputPath: string,
+  flags: Map<string, string | true>,
+  signal?: AbortSignal,
+): Promise<RenderReport> => {
+  const tsxBin = resolve(process.cwd(), 'node_modules/.bin/tsx');
+  const scriptPath = fileURLToPath(import.meta.url);
+  const childArgs = [
+    scriptPath,
+    'render',
+    projectPath,
+    '--output',
+    outputPath,
+    ...forwardBatchRenderFlags(flags),
+  ];
+  const {stdout} = await execFile(tsxBin, childArgs, {
+    signal,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return JSON.parse(stdout) as RenderReport;
+};
+
 const main = async () => {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h' || command === 'help') return printHelp();
@@ -765,16 +800,20 @@ const main = async () => {
         projectPaths: positionals,
         concurrency: batchConcurrency,
         signal: abortController.signal,
-        worker: async (projectPath) => {
+        worker: async (projectPath, signal) => {
           const project = await readProjectFile(resolve(projectPath));
           const outputPath = join(outputDirectory, `${project.projectId}.mp4`);
           if (resume && await pathExists(outputPath)) {
             return {projectId: project.projectId, outputPath, skipped: true};
           }
-          const report = await renderProjectFile(
-            projectPath,
-            await renderOptionsFor(projectPath, flags, outputPath),
-          );
+          // Isolate concurrent renders into dedicated OS child processes so per-render
+          // TMPDIR/TEMP/TMP mutations never collide across workers.
+          const report = batchConcurrency > 1
+            ? await renderProjectInChildProcess(resolve(projectPath), outputPath, flags, signal)
+            : await renderProjectFile(
+                projectPath,
+                await renderOptionsFor(projectPath, flags, outputPath),
+              );
           return {projectId: project.projectId, outputPath, report};
         },
       });

@@ -128,6 +128,24 @@ test('batch rendering succeeds when TMPDIR, TEMP and TMP are unset', {timeout: 1
 
     assert.ok((await stat(join(outputDir, 'batch-a.mp4'))).size > 0);
     assert.ok((await stat(join(outputDir, 'batch-b.mp4'))).size > 0);
+
+    // Concurrent batch workers run in isolated child processes so TMPDIR/TEMP/TMP never collide.
+    const concurrentOut = join(workspace, 'out-concurrent');
+    await execFileAsync(tsxBin, [
+      join(process.cwd(), 'scripts/video.ts'),
+      'batch',
+      projectA,
+      projectB,
+      '--output-dir',
+      concurrentOut,
+      '--batch-concurrency',
+      '2',
+      '--no-srt',
+      '--concurrency',
+      '1',
+    ], {env});
+    assert.ok((await stat(join(concurrentOut, 'batch-a.mp4'))).size > 0);
+    assert.ok((await stat(join(concurrentOut, 'batch-b.mp4'))).size > 0);
   }, process.env.TMPDIR ?? '/tmp');
 });
 

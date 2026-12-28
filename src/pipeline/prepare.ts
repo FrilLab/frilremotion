@@ -120,7 +120,7 @@ export const prepareProject = async (
   const probedDurations = new Map<string, number>();
   let copiedBytes = 0;
   const maxInputBytes = options.maxInputBytes ?? 1024 * 1024 * 1024;
-  const sfxEnabled = options.includeSfx ?? (project.audio?.sfxEnabled !== false);
+  const sfxEnabled = options.includeSfx === false ? false : (project.audio?.sfxEnabled !== false);
   await mkdir(join(options.publicDir, 'assets'), {recursive: true});
 
   const stageAbsolute = async (sourcePath: string, label: string): Promise<string> => {

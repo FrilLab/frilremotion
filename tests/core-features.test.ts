@@ -5,7 +5,6 @@ import {join, resolve} from 'node:path';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {
-  articleToVideoProject,
   compileFrilCraftCueFrames,
   frameToProgress,
   FrilCraftContractError,
@@ -13,6 +12,7 @@ import {
   progressToFrame,
   readFrilAddRegistry,
   resolveCloudRenderEnv,
+  validateAutomationRenderRequest,
   validateCloudRenderJobRequest,
   validateFrilCraftContract,
 } from '../src/integrations';
@@ -34,6 +34,7 @@ import {
   importSrt,
   importVtt,
   isSafeAssetReference,
+  MacOsSaySpeechProvider,
   millisecondsToFrames,
   MockSpeechProvider,
   normalizeSpeechText,
@@ -348,6 +349,33 @@ test('Asset Sound Binding compiles deterministic cues, variations, overrides, pl
     assert.equal(transOff.project.scenes[1].sounds, undefined);
     assert.equal(transOff.stagedFiles.length, 0);
 
+    // Project-level audio.sfxEnabled: false excludes disabled/missing SFX even when CLI omits --no-sfx
+    const projectDisabledSfx: VideoProject = baseProject({
+      projectId: 'project-sfx-disabled',
+      audio: {sfxEnabled: false},
+      scenes: [{
+        id: 's1',
+        layout: 'plain',
+        text: 'Silent build',
+        durationSeconds: 2,
+        sounds: [{id: 'missing-sfx', audio: 'does-not-exist.wav'}],
+        transition: {type: 'fade', durationSeconds: 0.2, sound: 'also-missing.wav'},
+      }],
+    });
+    const disabledProjectPath = join(dir, 'disabled-sfx.json');
+    await writeFile(disabledProjectPath, JSON.stringify(projectDisabledSfx), 'utf8');
+    const disabledResult = await prepareProject(projectDisabledSfx, disabledProjectPath, {
+      publicDir: join(dir, 'pub-disabled'),
+      cacheDirectory: join(dir, 'cache'),
+    });
+    assert.equal(disabledResult.project.scenes[0].sounds, undefined);
+    assert.equal(disabledResult.stagedFiles.length, 0);
+
+    const tsxBin = resolve(process.cwd(), 'node_modules/.bin/tsx');
+    const cli = resolve(process.cwd(), 'scripts/video.ts');
+    const cliVal = await execFileAsync(tsxBin, [cli, 'validate', disabledProjectPath]);
+    assert.equal(JSON.parse(cliVal.stdout).valid, true);
+
     // Deterministic variation selection
     const v1 = selectDeterministicVariation(['a.wav', 'b.wav', 'c.wav'], 'seed-123');
     const v2 = selectDeterministicVariation(['a.wav', 'b.wav', 'c.wav'], 'seed-123');
@@ -442,6 +470,30 @@ test('TTS normalization, retry policy, and mock provider marking work determinis
     });
     assert.equal(attempts, 2);
     assert.equal(recovered.cacheHit, false);
+
+    // MacOsSaySpeechProvider includes resolved voice override in cache identity so different voices never collide
+    const providerA = new MacOsSaySpeechProvider('Yuna', 'Samantha', 'Yuna');
+    const providerB = new MacOsSaySpeechProvider('Yuna', 'Samantha', 'Eddy');
+    const stubbedA: SpeechProvider = {
+      id: providerA.id,
+      engineVersion: providerA.engineVersion,
+      billable: false,
+      termsUrl: providerA.termsUrl,
+      resolveCacheIdentity: (req) => providerA.resolveCacheIdentity(req),
+      async synthesize() { return {audio: createDeterministicSineWav(0.2, 440), extension: 'wav'}; },
+    };
+    const stubbedB: SpeechProvider = {
+      id: providerB.id,
+      engineVersion: providerB.engineVersion,
+      billable: false,
+      termsUrl: providerB.termsUrl,
+      resolveCacheIdentity: (req) => providerB.resolveCacheIdentity(req),
+      async synthesize() { return {audio: createDeterministicSineWav(0.2, 660), extension: 'wav'}; },
+    };
+    const voiceA = await synthesizeCached(stubbedA, {text: '안녕하세요', language: 'ko-KR'}, {cacheDirectory: dir});
+    const voiceB = await synthesizeCached(stubbedB, {text: '안녕하세요', language: 'ko-KR'}, {cacheDirectory: dir});
+    assert.notEqual(voiceA.cacheKey, voiceB.cacheKey);
+    assert.equal(voiceB.cacheHit, false);
   });
 });
 
@@ -557,13 +609,13 @@ test('integrations (FrilAssets, FrilAdd, FrilCraft, Windmill, Cloud) validate co
   assert.deepEqual(cueFrames, {open: 25, seal: 75});
   assert.throws(() => validateFrilCraftContract({contractVersion: 99, componentId: 'old', render: () => null}), FrilCraftContractError);
 
-  const generated = articleToVideoProject({
-    projectId: 'auto-test',
-    title: '자동화 테스트',
-    headline: '헤드라인',
-    sections: [{heading: '섹션 1', body: '본문 내용'}],
+  const autoReq = validateAutomationRenderRequest({
+    projectPath: 'project.json',
+    outputPath: 'out/video.mp4',
+    dryRun: true,
   });
-  assert.equal(generated.scenes.length, 3);
+  assert.equal(autoReq.projectPath, 'project.json');
+  assert.throws(() => validateAutomationRenderRequest({projectPath: ''}), /non-empty string/);
 
   const envCfg = resolveCloudRenderEnv({FRILREMOTION_CONCURRENCY: '3', FRILREMOTION_LOG_FORMAT: 'json'});
   assert.equal(envCfg.concurrency, 3);
