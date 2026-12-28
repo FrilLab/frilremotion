@@ -7,7 +7,6 @@ import {CharacterLayer} from './character/CharacterLayer';
 import {CameraMove, GsapMotion, ImageReveal, ProgressIndicator, SubtitleLayout} from './components';
 import {getSceneRenderer} from './scenes/registry';
 import {getResponsiveTokens} from './tokens';
-import {easeInOutCubic} from './visuals/easing';
 
 export type ProductionVideoProps = {project: PreparedProject};
 
@@ -32,116 +31,26 @@ const ProjectFont: React.FC<{family: string; src: string; format: string}> = ({f
 
 const SceneTransitionWrapper: React.FC<{
   scene: PreparedScene;
-  outgoingOverlapFrames?: number;
-  outgoingType?: 'cut' | 'fade' | 'slide-left' | 'slide-up';
   children: React.ReactNode;
-}> = ({scene, outgoingOverlapFrames = 0, outgoingType = 'cut', children}) => {
+}> = ({scene, children}) => {
   const frame = useCurrentFrame();
   const {width, height} = useVideoConfig();
   const overlap = scene.transitionOverlapFrames ?? 0;
   const type = scene.transition?.type ?? 'cut';
-
-  let opacity = 1;
-  let translateX = 0;
-  let translateY = 0;
-
-  // Incoming transition
-  if (overlap > 0 && type !== 'cut' && frame < overlap) {
-    const raw = Math.max(0, Math.min(1, frame / overlap));
-    const eased = easeInOutCubic(raw);
-    if (type === 'fade') {
-      // Smooth cross-dissolve starting after 25% of overlap so energy stays continuous without harsh ghosting
-      const inProgress = Math.max(0, Math.min(1, (raw - 0.25) / 0.75));
-      opacity *= easeInOutCubic(inProgress);
-      translateY += (1 - easeInOutCubic(inProgress)) * 18;
-    } else if (type === 'slide-left') {
-      translateX += (1 - eased) * width;
-    } else if (type === 'slide-up') {
-      translateY += (1 - eased) * height;
-    }
-  }
-
-  // Outgoing transition when next scene overlaps this scene's end
-  const exitStart = scene.durationInFrames - outgoingOverlapFrames;
-  if (outgoingOverlapFrames > 0 && outgoingType !== 'cut' && frame >= exitStart) {
-    const raw = Math.max(0, Math.min(1, (frame - exitStart) / outgoingOverlapFrames));
-    const eased = easeInOutCubic(raw);
-    if (outgoingType === 'fade') {
-      const outProgress = Math.max(0, Math.min(1, raw / 0.50));
-      opacity *= 1 - easeInOutCubic(outProgress);
-      translateY -= easeInOutCubic(outProgress) * 12;
-    } else if (outgoingType === 'slide-left') {
-      translateX -= eased * width;
-    } else if (outgoingType === 'slide-up') {
-      translateY -= eased * height;
-    }
-  }
-
-  if (opacity === 1 && translateX === 0 && translateY === 0) {
+  if (overlap <= 0 || type === 'cut' || frame >= overlap) {
     return <AbsoluteFill>{children}</AbsoluteFill>;
   }
-  const transform = translateX !== 0 || translateY !== 0
-    ? `translate3d(${translateX.toFixed(2)}px, ${translateY.toFixed(2)}px, 0)`
-    : undefined;
-  return <AbsoluteFill style={{opacity, ...(transform ? {transform} : {})}}>{children}</AbsoluteFill>;
-};
-
-const PersistentBroadcastChrome: React.FC<{project: PreparedProject}> = ({project}) => {
-  const frame = useCurrentFrame();
-  const {width, height} = useVideoConfig();
-  const tokens = getResponsiveTokens(width, height);
-  const accent = project.theme?.accent ?? '#62e6c5';
-  const hideFooterMeta = project.metadata?.custom?.hideFooterMeta === true;
-
-  // Determine active scene index cleanly at the transition midpoint
-  let activeIndex = 0;
-  for (let i = 0; i < project.scenes.length; i++) {
-    const sc = project.scenes[i];
-    const switchFrame = sc.startFrame + Math.floor((sc.transitionOverlapFrames ?? 0) * 0.45);
-    if (frame >= switchFrame) activeIndex = i;
+  const progress = Math.max(0, Math.min(1, frame / overlap));
+  if (type === 'fade') {
+    return <AbsoluteFill style={{opacity: progress}}>{children}</AbsoluteFill>;
   }
-
-  return (
-    <AbsoluteFill style={{
-      pointerEvents: 'none',
-      padding: `${tokens.padTop}px ${tokens.padX}px ${tokens.padBottom}px`,
-      boxSizing: 'border-box',
-      justifyContent: 'space-between',
-      zIndex: 18,
-      fontFamily: project.theme?.font?.family ?? project.theme?.fontFamily ?? 'system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif',
-    }}>
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: Math.round(tokens.base * 0.02),
-        color: '#c3cee2',
-        fontSize: tokens.headerFontSize,
-        fontWeight: 750,
-        letterSpacing: '.12em',
-        textTransform: 'uppercase',
-      }}>
-        <span style={{width: Math.round(tokens.base * 0.036), height: 3, background: accent, flexShrink: 0}} />
-        <span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{project.title}</span>
-        <span style={{marginLeft: 'auto', color: '#8491a9', flexShrink: 0}}>
-          {String(activeIndex + 1).padStart(2, '0')} / {String(project.scenes.length).padStart(2, '0')}
-        </span>
-      </div>
-
-      <div style={{width: '100%'}}>
-        <ProgressIndicator
-          startFrame={0}
-          durationInFrames={project.durationInFrames}
-          color={accent}
-          height={Math.max(4, Math.round(tokens.base * 0.006))}
-        />
-        {!hideFooterMeta ? (
-          <div style={{marginTop: Math.round(tokens.base * 0.014), color: '#8693ab', fontSize: Math.max(11, Math.round(tokens.headerFontSize * 0.85)), letterSpacing: '.06em'}}>
-            {project.language.toUpperCase()} · {project.projectId}
-          </div>
-        ) : null}
-      </div>
-    </AbsoluteFill>
-  );
+  if (type === 'slide-left') {
+    return <AbsoluteFill style={{transform: `translateX(${((1 - progress) * width).toFixed(2)}px)`}}>{children}</AbsoluteFill>;
+  }
+  if (type === 'slide-up') {
+    return <AbsoluteFill style={{transform: `translateY(${((1 - progress) * height).toFixed(2)}px)`}}>{children}</AbsoluteFill>;
+  }
+  return <AbsoluteFill>{children}</AbsoluteFill>;
 };
 
 const SceneContent: React.FC<{scene: PreparedScene; sceneIndex: number; project: PreparedProject}> = ({scene, sceneIndex, project}) => {
@@ -155,72 +64,56 @@ const SceneContent: React.FC<{scene: PreparedScene; sceneIndex: number; project:
   const renderer = getSceneRenderer(scene.layout) ?? getSceneRenderer('plain')!;
 
   const useBackgroundMedia = Boolean(scene.media && scene.layout !== 'image-with-text');
-  const alignCenter = scene.layout === 'headline' || scene.layout === 'title' || scene.layout === 'outro' || scene.layout === 'shield-summary';
-  const hideFooterMeta = project.metadata?.custom?.hideFooterMeta === true;
-  const newsGridBackdrop = project.metadata?.custom?.backdropStyle === 'news-grid';
-  const persistentHud = project.metadata?.custom?.persistentHud === true;
+  const alignCenter = scene.layout === 'headline' || scene.layout === 'title' || scene.layout === 'outro';
 
   return (
     <AbsoluteFill style={{
-      background: persistentHud ? 'transparent' : background,
+      background,
       color: foreground,
       overflow: 'hidden',
       fontFamily: project.theme?.font?.family ?? project.theme?.fontFamily ?? 'system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif',
     }}>
-      {!persistentHud ? (
-        <>
-          {useBackgroundMedia && scene.media ? (
-            <AbsoluteFill style={{opacity: 0.52}}>
-              <CameraMove fromScale={1.02} fromX={12} toScale={1.09} toX={-18} durationInFrames={scene.durationInFrames}>
-                <ImageReveal
-                  src={staticFile(scene.media.src)}
-                  type={scene.media.type}
-                  alt={scene.media.alt}
-                  fit={scene.media.fit}
-                  preset={scene.media.type === 'image' ? 'scale-in' : 'fade'}
-                  durationInFrames={32}
-                  loopDurationInFrames={scene.durationInFrames}
-                />
-              </CameraMove>
-            </AbsoluteFill>
-          ) : (
-            <AbsoluteFill style={{
-              background: `radial-gradient(circle at ${sceneIndex % 2 === 0 ? '86% 20%' : '15% 85%'}, ${accent}23, transparent 36%), linear-gradient(150deg, #17243d 0%, ${background} 60%)`,
-            }} />
-          )}
-          {newsGridBackdrop ? (
-            <AbsoluteFill style={{
-              backgroundImage: `linear-gradient(rgba(148,163,184,0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.055) 1px, transparent 1px)`,
-              backgroundSize: '64px 64px',
-              opacity: 0.9,
-            }} />
-          ) : null}
-          <AbsoluteFill style={{background: 'linear-gradient(90deg, rgba(5,9,18,.8), rgba(5,9,18,.42) 66%, rgba(5,9,18,.36))'}} />
-        </>
-      ) : null}
+      {useBackgroundMedia && scene.media ? (
+        <AbsoluteFill style={{opacity: 0.52}}>
+          <CameraMove fromScale={1.02} fromX={12} toScale={1.09} toX={-18} durationInFrames={scene.durationInFrames}>
+            <ImageReveal
+              src={staticFile(scene.media.src)}
+              type={scene.media.type}
+              alt={scene.media.alt}
+              fit={scene.media.fit}
+              preset={scene.media.type === 'image' ? 'scale-in' : 'fade'}
+              durationInFrames={32}
+              loopDurationInFrames={scene.durationInFrames}
+            />
+          </CameraMove>
+        </AbsoluteFill>
+      ) : (
+        <AbsoluteFill style={{
+          background: `radial-gradient(circle at ${sceneIndex % 2 === 0 ? '86% 20%' : '15% 85%'}, ${accent}23, transparent 36%), linear-gradient(150deg, #17243d 0%, ${background} 60%)`,
+        }} />
+      )}
+      <AbsoluteFill style={{background: 'linear-gradient(90deg, rgba(5,9,18,.8), rgba(5,9,18,.42) 66%, rgba(5,9,18,.36))'}} />
       <AbsoluteFill style={{
         padding: `${tokens.padTop}px ${tokens.padX}px ${tokens.padBottom}px`,
         boxSizing: 'border-box',
-        justifyContent: persistentHud ? 'center' : 'space-between',
+        justifyContent: 'space-between',
       }}>
-        {!persistentHud ? (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: Math.round(tokens.base * 0.02),
-            color: '#c3cee2',
-            fontSize: tokens.headerFontSize,
-            fontWeight: 750,
-            letterSpacing: '.12em',
-            textTransform: 'uppercase',
-          }}>
-            <span style={{width: Math.round(tokens.base * 0.036), height: 3, background: accent, flexShrink: 0}} />
-            <span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{project.title}</span>
-            <span style={{marginLeft: 'auto', color: '#8491a9', flexShrink: 0}}>
-              {String(sceneIndex + 1).padStart(2, '0')} / {String(project.scenes.length).padStart(2, '0')}
-            </span>
-          </div>
-        ) : null}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: Math.round(tokens.base * 0.02),
+          color: '#c3cee2',
+          fontSize: tokens.headerFontSize,
+          fontWeight: 750,
+          letterSpacing: '.12em',
+          textTransform: 'uppercase',
+        }}>
+          <span style={{width: Math.round(tokens.base * 0.036), height: 3, background: accent, flexShrink: 0}} />
+          <span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{project.title}</span>
+          <span style={{marginLeft: 'auto', color: '#8491a9', flexShrink: 0}}>
+            {String(sceneIndex + 1).padStart(2, '0')} / {String(project.scenes.length).padStart(2, '0')}
+          </span>
+        </div>
 
         <GsapMotion
           preset={preset}
@@ -246,21 +139,17 @@ const SceneContent: React.FC<{scene: PreparedScene; sceneIndex: number; project:
           </div>
         </GsapMotion>
 
-        {!persistentHud ? (
-          <div style={{width: '100%'}}>
-            <ProgressIndicator
-              startFrame={scene.startFrame}
-              durationInFrames={project.durationInFrames}
-              color={accent}
-              height={Math.max(4, Math.round(tokens.base * 0.006))}
-            />
-            {!hideFooterMeta ? (
-              <div style={{marginTop: Math.round(tokens.base * 0.014), color: '#8693ab', fontSize: Math.max(11, Math.round(tokens.headerFontSize * 0.85)), letterSpacing: '.06em'}}>
-                {project.language.toUpperCase()} · {project.projectId}
-              </div>
-            ) : null}
+        <div style={{width: '100%'}}>
+          <ProgressIndicator
+            startFrame={scene.startFrame}
+            durationInFrames={project.durationInFrames}
+            color={accent}
+            height={Math.max(4, Math.round(tokens.base * 0.006))}
+          />
+          <div style={{marginTop: Math.round(tokens.base * 0.014), color: '#8693ab', fontSize: Math.max(11, Math.round(tokens.headerFontSize * 0.85)), letterSpacing: '.06em'}}>
+            {project.language.toUpperCase()} · {project.projectId}
           </div>
-        ) : null}
+        </div>
       </AbsoluteFill>
       {scene.character ? (
         <CharacterLayer
@@ -315,28 +204,9 @@ export const ProductionVideo: React.FC<ProductionVideoProps> = ({project}) => {
   const fps = project.output.fps;
   const narrationMuted = project.audio?.narrationMuted === true;
   const sfxDisabled = project.audio?.sfxEnabled === false || project.audio?.sfxMuted === true;
-  const persistentHud = project.metadata?.custom?.persistentHud === true;
-  const newsGridBackdrop = project.metadata?.custom?.backdropStyle === 'news-grid';
-  const background = project.theme?.background ?? '#0a1020';
-  const accent = project.theme?.accent ?? '#62e6c5';
 
   return (
-    <AbsoluteFill style={{background}}>
-      {persistentHud ? (
-        <>
-          <AbsoluteFill style={{
-            background: `radial-gradient(circle at 82% 18%, ${accent}22, transparent 38%), radial-gradient(circle at 18% 82%, rgba(245,158,11,0.10), transparent 34%), linear-gradient(155deg, #132038 0%, ${background} 62%)`,
-          }} />
-          {newsGridBackdrop ? (
-            <AbsoluteFill style={{
-              backgroundImage: `linear-gradient(rgba(148,163,184,0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.055) 1px, transparent 1px)`,
-              backgroundSize: '64px 64px',
-              opacity: 0.9,
-            }} />
-          ) : null}
-          <AbsoluteFill style={{background: 'linear-gradient(180deg, rgba(5,9,18,0.52) 0%, rgba(5,9,18,0.28) 50%, rgba(5,9,18,0.68) 100%)'}} />
-        </>
-      ) : null}
+    <AbsoluteFill style={{background: project.theme?.background ?? '#0a1020'}}>
       {project.theme?.font ? (
         <ProjectFont
           family={project.theme.font.family}
@@ -346,12 +216,9 @@ export const ProductionVideo: React.FC<ProductionVideoProps> = ({project}) => {
       ) : null}
       {project.scenes.map((scene, sceneIndex) => {
         const narrationGain = resolveEffectiveTrackGain('narration', scene.narration?.gain ?? 1, project.audio);
-        const nextScene = project.scenes[sceneIndex + 1];
-        const outgoingOverlapFrames = nextScene?.transitionOverlapFrames ?? 0;
-        const outgoingType = nextScene?.transition?.type ?? 'cut';
         return (
           <Sequence key={scene.id} from={scene.startFrame} durationInFrames={scene.durationInFrames} name={scene.id}>
-            <SceneTransitionWrapper scene={scene} outgoingOverlapFrames={outgoingOverlapFrames} outgoingType={outgoingType}>
+            <SceneTransitionWrapper scene={scene}>
               <SceneContent scene={scene} sceneIndex={sceneIndex} project={project} />
             </SceneTransitionWrapper>
             {scene.narration && !narrationMuted && narrationGain > 0 ? (
@@ -392,7 +259,6 @@ export const ProductionVideo: React.FC<ProductionVideoProps> = ({project}) => {
           </Sequence>
         );
       })}
-      {persistentHud ? <PersistentBroadcastChrome project={project} /> : null}
       <ProjectAudio project={project} />
       <SubtitleLayout
         captions={project.captions}

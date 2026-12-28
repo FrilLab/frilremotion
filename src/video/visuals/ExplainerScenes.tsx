@@ -3,6 +3,7 @@ import {useCurrentFrame, useVideoConfig} from 'remotion';
 import type {PreparedScene, SceneVisual} from '../../pipeline/project';
 import {KOREAN_TEXT_STYLE, type ResponsiveTokens} from '../tokens';
 import {clamp01, easeInOutCubic, easeOutBack, easeOutCubic, frameWave, progressBetween, pulseBell} from './easing';
+import {mixHex, withAlpha} from './color';
 import {AnimatedCheckIcon, AnimatedCrossIcon, VisualIcon, type VisualIconKind} from './icons';
 
 type VisualSceneProps<T extends SceneVisual['kind']> = {
@@ -13,6 +14,11 @@ type VisualSceneProps<T extends SceneVisual['kind']> = {
   secondaryAccent: string;
   foreground: string;
 };
+
+const DEFAULT_DANGER = '#f43f5e';
+const DEFAULT_SAFE = '#34d399';
+const LIGHT = '#ffffff';
+const DARK = '#0b101e';
 
 const SceneEyebrow: React.FC<{label?: string; accent: string; tokens: ResponsiveTokens}> = ({label, accent, tokens}) =>
   label ? (
@@ -61,14 +67,15 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
   const emphasisPulse = pulseBell(frame, emphasisFrame, Math.round(fps * 0.65));
   const subtleGlow = frameWave(frame, fps, 2.4);
 
-  const alertColor = '#f43f5e';
+  const danger = visual.colors?.danger ?? DEFAULT_DANGER;
   const warnColor = secondaryAccent;
+  const linkTag = emphasisP > 0.2 ? visual.linkAlertTag ?? visual.linkTag : visual.linkTag;
   const activeColor = emphasisP > 0.05 ? warnColor : accent;
 
   return (
     <div style={{width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center'}}>
       <div style={{width: '100%', textAlign: 'center', marginBottom: Math.round(s * 0.032)}}>
-        <SceneEyebrow label={scene.label} accent={emphasisP > 0.3 ? alertColor : accent} tokens={tokens} />
+        <SceneEyebrow label={scene.label} accent={emphasisP > 0.3 ? danger : accent} tokens={tokens} />
         <h1 style={{
           margin: 0,
           color: foreground,
@@ -90,8 +97,8 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
         borderRadius: Math.round(s * 0.068),
         padding: Math.round(s * 0.022),
         background: 'linear-gradient(160deg, #27344d 0%, #11192c 55%, #0c1322 100%)',
-        border: `2px solid ${emphasisP > 0.25 ? `${alertColor}88` : `${accent}55`}`,
-        boxShadow: `0 34px 90px rgba(0,0,0,0.62), 0 0 ${Math.round(38 + 26 * emphasisP + 12 * subtleGlow)}px ${emphasisP > 0.25 ? `${alertColor}35` : `${accent}24`}`,
+        border: `2px solid ${emphasisP > 0.25 ? `${danger}88` : `${accent}55`}`,
+        boxShadow: `0 34px 90px rgba(0,0,0,0.62), 0 0 ${Math.round(38 + 26 * emphasisP + 12 * subtleGlow)}px ${emphasisP > 0.25 ? `${danger}35` : `${accent}24`}`,
         transform: `translateY(${((1 - phoneEnter) * 44).toFixed(1)}px) scale(${(0.95 + 0.05 * phoneEnter).toFixed(3)})`,
         opacity: phoneEnter,
         boxSizing: 'border-box',
@@ -100,7 +107,7 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
         <div style={{
           position: 'relative',
           borderRadius: Math.round(s * 0.05),
-          background: 'radial-gradient(circle at 50% 15%, rgba(56,189,248,0.12), rgba(7,12,24,0.97) 68%)',
+          background: `radial-gradient(circle at 50% 15%, ${withAlpha(accent, 0.12)}, rgba(7,12,24,0.97) 68%)`,
           padding: `${Math.round(s * 0.032)}px ${Math.round(s * 0.036)}px ${Math.round(s * 0.044)}px`,
           overflow: 'hidden',
           border: '1px solid rgba(148,163,184,0.18)',
@@ -115,7 +122,7 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
             fontSize: Math.round(s * 0.022),
             fontWeight: 700,
           }}>
-            <span>{visual.deviceTime ?? '09:41'}</span>
+            <span>{visual.deviceTime}</span>
             <div style={{
               width: Math.round(s * 0.16),
               height: Math.round(s * 0.024),
@@ -123,15 +130,15 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
               background: '#050811',
               border: '1px solid rgba(148,163,184,0.2)',
             }} />
-            <span style={{letterSpacing: '.06em'}}>5G</span>
+            <span style={{letterSpacing: '.06em'}}>{visual.statusText}</span>
           </div>
 
           {/* Lockscreen date/context */}
-          <div style={{textAlign: 'center', marginBottom: Math.round(s * 0.034)}}>
+          {visual.lockLabel ? <div style={{textAlign: 'center', marginBottom: Math.round(s * 0.034)}}>
             <div style={{color: '#64748b', fontSize: Math.round(s * 0.022), fontWeight: 650, letterSpacing: '.06em'}}>
-              {visual.lockLabel ?? '새 알림 도착'}
+              {visual.lockLabel}
             </div>
-          </div>
+          </div> : null}
 
           {/* Incoming Notification Card sliding up */}
           <div style={{
@@ -168,7 +175,7 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
                     opacity: (1 - sonar) * 0.7,
                   }} />
                 ) : null}
-                <VisualIcon kind="package" size={Math.round(s * 0.038)} color={activeColor} />
+                <VisualIcon kind={visual.icon ?? 'message'} size={Math.round(s * 0.038)} color={activeColor} />
               </div>
               <div style={{flex: 1, minWidth: 0}}>
                 <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
@@ -176,7 +183,7 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
                     {visual.sender}
                   </span>
                   <span style={{color: '#94a3b8', fontSize: Math.round(s * 0.021), fontWeight: 600}}>
-                    {visual.timestamp ?? '방금 전'}
+                    {visual.timestamp}
                   </span>
                 </div>
                 <div style={{color: '#94a3b8', fontSize: Math.round(s * 0.021), marginTop: 2}}>
@@ -202,9 +209,9 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
               borderRadius: Math.round(s * 0.02),
               padding: `${Math.round(s * 0.02)}px ${Math.round(s * 0.026)}px`,
               background: emphasisP > 0.05
-                ? `linear-gradient(90deg, rgba(245,158,11,${(0.14 + 0.16 * emphasisP).toFixed(2)}), rgba(244,63,94,${(0.08 + 0.14 * emphasisP).toFixed(2)}))`
-                : 'rgba(56,189,248,0.12)',
-              border: `2px solid ${emphasisP > 0.05 ? `rgba(245,158,11,${(0.45 + 0.5 * emphasisP).toFixed(2)})` : `${accent}55`}`,
+                ? `linear-gradient(90deg, ${withAlpha(secondaryAccent, 0.14 + 0.16 * emphasisP)}, ${withAlpha(danger, 0.08 + 0.14 * emphasisP)})`
+                : withAlpha(accent, 0.12),
+              border: `2px solid ${emphasisP > 0.05 ? `${withAlpha(secondaryAccent, 0.45 + 0.5 * emphasisP)}` : `${accent}55`}`,
               overflow: 'hidden',
             }}>
               {/* Animated bottom highlight sweep bar */}
@@ -214,7 +221,7 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
                 bottom: 0,
                 height: 5,
                 width: `${(clamp01(cardEnter) * 100).toFixed(1)}%`,
-                background: emphasisP > 0.1 ? `linear-gradient(90deg, ${warnColor}, ${alertColor})` : accent,
+                background: emphasisP > 0.1 ? `linear-gradient(90deg, ${warnColor}, ${danger})` : accent,
               }} />
               <div style={{
                 color: '#ffffff',
@@ -234,15 +241,15 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
                 marginTop: Math.round(s * 0.02),
                 padding: `${Math.round(s * 0.015)}px ${Math.round(s * 0.022)}px`,
                 borderRadius: Math.round(s * 0.016),
-                background: emphasisP > 0.2 ? 'rgba(244,63,94,0.14)' : 'rgba(15,23,42,0.85)',
-                border: `1.5px dashed ${emphasisP > 0.2 ? `${alertColor}bb` : '#475569'}`,
+                background: emphasisP > 0.2 ? withAlpha(danger, 0.14) : 'rgba(15,23,42,0.85)',
+                border: `1.5px dashed ${emphasisP > 0.2 ? `${danger}bb` : '#475569'}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 10,
               }}>
                 <span style={{
-                  color: emphasisP > 0.2 ? '#fda4af' : '#7dd3fc',
+                  color: emphasisP > 0.2 ? mixHex(danger, LIGHT, 0.5) : mixHex(accent, LIGHT, 0.4),
                   fontSize: Math.round(s * 0.024),
                   fontWeight: 700,
                   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -252,18 +259,18 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
                 }}>
                   {visual.linkPreview}
                 </span>
-                <span style={{
+                {linkTag ? <span style={{
                   padding: '4px 10px',
                   borderRadius: 999,
-                  background: emphasisP > 0.2 ? alertColor : '#334155',
+                  background: emphasisP > 0.2 ? danger : '#334155',
                   color: '#ffffff',
                   fontSize: Math.round(s * 0.019),
                   fontWeight: 800,
                   flexShrink: 0,
                   transform: `scale(${(0.92 + 0.08 * emphasisP + 0.08 * emphasisPulse).toFixed(3)})`,
                 }}>
-                  {emphasisP > 0.2 ? '클릭 주의' : '예시 링크'}
-                </span>
+                  {linkTag}
+                </span> : null}
               </div>
             ) : null}
           </div>
@@ -278,14 +285,14 @@ export const NotificationSpotlightScene: React.FC<VisualSceneProps<'notification
               gap: 10,
               padding: `${Math.round(s * 0.016)}px ${Math.round(s * 0.028)}px`,
               borderRadius: Math.round(s * 0.02),
-              background: 'rgba(244,63,94,0.16)',
-              border: `1.5px solid ${alertColor}99`,
+              background: withAlpha(danger, 0.16),
+              border: `1.5px solid ${danger}99`,
               opacity: emphasisP,
               transform: `translateY(${((1 - emphasisP) * 20).toFixed(1)}px)`,
             }}>
-              <VisualIcon kind="warning" size={Math.round(s * 0.03)} color="#fb7185" />
+              <VisualIcon kind="warning" size={Math.round(s * 0.03)} color={mixHex(danger, LIGHT, 0.25)} />
               <span style={{
-                color: '#ffe4e6',
+                color: mixHex(danger, LIGHT, 0.86),
                 fontSize: Math.round(s * 0.027),
                 fontWeight: 800,
                 ...KOREAN_TEXT_STYLE,
@@ -331,12 +338,15 @@ export const StepFlowScene: React.FC<VisualSceneProps<'step-flow'>> = ({
   const {fps} = useVideoConfig();
   const s = tokens.base;
 
+  const danger = visual.colors?.danger ?? DEFAULT_DANGER;
+  const safe = visual.colors?.safe ?? DEFAULT_SAFE;
+
   const tonePalette = (tone?: 'neutral' | 'warning' | 'danger' | 'safe') => {
     switch (tone) {
-      case 'danger': return {border: '#f43f5e', bg: 'rgba(244,63,94,0.14)', text: '#fda4af'};
-      case 'warning': return {border: secondaryAccent, bg: 'rgba(245,158,11,0.14)', text: '#fcd34d'};
-      case 'safe': return {border: '#34d399', bg: 'rgba(52,211,153,0.14)', text: '#6ee7b7'};
-      default: return {border: accent, bg: 'rgba(56,189,248,0.12)', text: '#7dd3fc'};
+      case 'danger': return {border: danger, bg: withAlpha(danger, 0.14), text: mixHex(danger, LIGHT, 0.5)};
+      case 'warning': return {border: secondaryAccent, bg: withAlpha(secondaryAccent, 0.14), text: mixHex(secondaryAccent, LIGHT, 0.3)};
+      case 'safe': return {border: safe, bg: withAlpha(safe, 0.14), text: mixHex(safe, LIGHT, 0.3)};
+      default: return {border: accent, bg: withAlpha(accent, 0.12), text: mixHex(accent, LIGHT, 0.4)};
     }
   };
 
@@ -498,13 +508,13 @@ export const StepFlowScene: React.FC<VisualSceneProps<'step-flow'>> = ({
                     }}>
                       {step.urlBar}
                     </span>
-                    <span style={{
+                    {step.urlTag ? <span style={{
                       color: '#94a3b8',
                       fontSize: Math.round(s * 0.017),
                       fontWeight: 700,
                     }}>
-                      가상 예시
-                    </span>
+                      {step.urlTag}
+                    </span> : null}
                   </div>
                 ) : null}
 
@@ -609,6 +619,8 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const s = tokens.base;
+  const danger = visual.colors?.danger ?? DEFAULT_DANGER;
+  const safe = visual.colors?.safe ?? DEFAULT_SAFE;
 
   return (
     <div style={{width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch'}}>
@@ -637,9 +649,9 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
             : 1;
 
           const isUrgent = card.tone === 'urgent';
-          const borderColor = isUrgent ? '#f43f5e' : card.tone === 'safe' ? '#34d399' : accent;
-          const badgeBg = isUrgent ? 'rgba(244,63,94,0.22)' : 'rgba(56,189,248,0.18)';
-          const badgeColor = isUrgent ? '#fda4af' : '#7dd3fc';
+          const borderColor = isUrgent ? danger : card.tone === 'safe' ? safe : accent;
+          const badgeBg = isUrgent ? withAlpha(danger, 0.22) : withAlpha(accent, 0.18);
+          const badgeColor = isUrgent ? mixHex(danger, LIGHT, 0.5) : mixHex(accent, LIGHT, 0.4);
 
           return (
             <React.Fragment key={card.title}>
@@ -655,9 +667,9 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
                     width: Math.round(s * 0.052),
                     height: Math.round(s * 0.052),
                     borderRadius: 999,
-                    background: 'rgba(245,158,11,0.18)',
+                    background: withAlpha(secondaryAccent, 0.18),
                     border: `1.5px solid ${secondaryAccent}99`,
-                    color: '#fcd34d',
+                    color: mixHex(secondaryAccent, LIGHT, 0.3),
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -674,11 +686,11 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
                 borderRadius: Math.round(s * 0.032),
                 padding: `${Math.round(s * 0.034)}px ${Math.round(s * 0.038)}px`,
                 background: isUrgent
-                  ? 'linear-gradient(150deg, rgba(58,18,32,0.94), rgba(20,14,28,0.96))'
+                  ? `linear-gradient(150deg, ${withAlpha(mixHex(danger, DARK, 0.8), 0.94)}, ${withAlpha(mixHex(danger, DARK, 0.96), 0.96)})`
                   : 'linear-gradient(150deg, rgba(22,35,58,0.94), rgba(12,19,34,0.96))',
-                border: `2.5px solid ${isUrgent ? `rgba(244,63,94,${(0.28 + 0.34 * enter + 0.38 * pulse).toFixed(2)})` : `${borderColor}66`}`,
+                border: `2.5px solid ${isUrgent ? `${withAlpha(danger, 0.28 + 0.34 * enter + 0.38 * pulse)}` : `${borderColor}66`}`,
                 boxShadow: isUrgent
-                  ? `0 22px 56px rgba(0,0,0,0.5), 0 0 ${Math.round(18 + 34 * pulse)}px rgba(244,63,94,${(0.22 + 0.35 * pulse).toFixed(2)})`
+                  ? `0 22px 56px rgba(0,0,0,0.5), 0 0 ${Math.round(18 + 34 * pulse)}px ${withAlpha(danger, 0.22 + 0.35 * pulse)}`
                   : '0 20px 50px rgba(0,0,0,0.42)',
                 opacity: idx === 0 ? enter : 0.16 + 0.84 * enter,
                 transform: `translateY(${((1 - enter) * (idx === 0 ? 34 : 20)).toFixed(1)}px) scale(${(1 + 0.032 * pulse).toFixed(3)})`,
@@ -696,12 +708,12 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
                     fontWeight: 800,
                     letterSpacing: '.06em',
                   }}>
-                    <VisualIcon kind={isUrgent ? 'warning' : 'package'} size={Math.round(s * 0.025)} color={badgeColor} />
+                    <VisualIcon kind={card.icon ?? (isUrgent ? 'warning' : 'message')} size={Math.round(s * 0.025)} color={badgeColor} />
                     <span>{card.tag}</span>
                   </div>
                   {card.badge ? (
                     <span style={{
-                      color: isUrgent ? '#fbbf24' : '#94a3b8',
+                      color: isUrgent ? mixHex(secondaryAccent, LIGHT, 0.12) : '#94a3b8',
                       fontSize: Math.round(s * 0.022),
                       fontWeight: 750,
                     }}>
@@ -724,7 +736,7 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
                 {card.subtitle ? (
                   <div style={{
                     marginTop: Math.round(s * 0.014),
-                    color: isUrgent ? '#fecdd3' : '#cbd5e1',
+                    color: isUrgent ? mixHex(danger, LIGHT, 0.72) : '#cbd5e1',
                     fontSize: Math.round(s * 0.028),
                     lineHeight: 1.42,
                     ...KOREAN_TEXT_STYLE,
@@ -740,7 +752,7 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
                     borderRadius: Math.round(s * 0.014),
                     background: 'rgba(7,12,24,0.72)',
                     border: `1px solid ${borderColor}44`,
-                    color: '#bae6fd',
+                    color: mixHex(accent, LIGHT, 0.7),
                     fontSize: Math.round(s * 0.022),
                     fontWeight: 700,
                     ...KOREAN_TEXT_STYLE,
@@ -755,20 +767,20 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
                     <div style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      color: '#fda4af',
+                      color: mixHex(danger, LIGHT, 0.5),
                       fontSize: Math.round(s * 0.021),
                       fontWeight: 750,
                       marginBottom: 8,
                     }}>
                       <span>{card.progressLabel}</span>
-                      <span>긴급 강조</span>
+                      <span>{card.progressTag}</span>
                     </div>
                     <div style={{height: 10, borderRadius: 999, background: 'rgba(255,255,255,0.12)', overflow: 'hidden'}}>
                       <div style={{
                         width: `${(barDrain * 100).toFixed(1)}%`,
                         height: '100%',
                         borderRadius: 999,
-                        background: `linear-gradient(90deg, ${secondaryAccent}, #f43f5e)`,
+                        background: `linear-gradient(90deg, ${secondaryAccent}, ${danger})`,
                       }} />
                     </div>
                   </div>
@@ -783,7 +795,7 @@ export const TriggerSequenceScene: React.FC<VisualSceneProps<'trigger-sequence'>
         <div style={{
           marginTop: Math.round(s * 0.028),
           textAlign: 'center',
-          color: '#fbbf24',
+          color: mixHex(secondaryAccent, LIGHT, 0.12),
           fontSize: Math.round(s * 0.028),
           fontWeight: 780,
           opacity: easeOutCubic(progressBetween(frame, Math.round((visual.cards[visual.cards.length - 1]?.appearAtSeconds ?? 2) * fps + fps * 0.9), Math.round(fps * 0.45))),
@@ -824,8 +836,8 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
   const tipFrame = Math.round((visual.extraTip?.appearAtSeconds ?? 7.4) * fps);
   const tipEnter = easeOutCubic(progressBetween(frame, tipFrame, Math.round(fps * 0.45)));
 
-  const danger = '#f43f5e';
-  const safe = '#34d399';
+  const danger = visual.colors?.danger ?? DEFAULT_DANGER;
+  const safe = visual.colors?.safe ?? DEFAULT_SAFE;
 
   return (
     <div style={{width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch'}}>
@@ -848,8 +860,8 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
         position: 'relative',
         borderRadius: Math.round(s * 0.03),
         padding: `${Math.round(s * 0.028)}px ${Math.round(s * 0.032)}px`,
-        background: 'linear-gradient(150deg, rgba(44,18,28,0.92), rgba(18,14,26,0.92))',
-        border: `2px solid rgba(244,63,94,${(0.35 + 0.55 * strikeP).toFixed(2)})`,
+        background: `linear-gradient(150deg, ${withAlpha(mixHex(danger, DARK, 0.86), 0.92)}, ${withAlpha(mixHex(danger, DARK, 0.97), 0.92)})`,
+        border: `2px solid ${withAlpha(danger, 0.35 + 0.55 * strikeP)}`,
         opacity: unsafeEnter * (1 - 0.32 * clamp01(safeEnter)),
         transform: `translateY(${((1 - unsafeEnter) * 24).toFixed(1)}px) scale(${(1 - 0.025 * clamp01(safeEnter)).toFixed(3)})`,
       }}>
@@ -859,17 +871,17 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
               width: Math.round(s * 0.066),
               height: Math.round(s * 0.066),
               borderRadius: Math.round(s * 0.018),
-              background: 'rgba(244,63,94,0.18)',
+              background: withAlpha(danger, 0.18),
               border: `1.5px solid ${danger}88`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
             }}>
-              <VisualIcon kind="message" size={Math.round(s * 0.034)} color="#fda4af" />
+              <VisualIcon kind={visual.unsafeRoute.icon ?? 'message'} size={Math.round(s * 0.034)} color={mixHex(danger, LIGHT, 0.5)} />
             </div>
             <div style={{flex: 1, minWidth: 0}}>
-              <div style={{color: '#fda4af', fontSize: Math.round(s * 0.021), fontWeight: 800, letterSpacing: '.06em'}}>
+              <div style={{color: mixHex(danger, LIGHT, 0.5), fontSize: Math.round(s * 0.021), fontWeight: 800, letterSpacing: '.06em'}}>
                 {visual.unsafeRoute.tag}
               </div>
               <div style={{
@@ -891,7 +903,7 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
                   height: 3.5,
                   borderRadius: 4,
                   background: danger,
-                  boxShadow: '0 0 10px rgba(244,63,94,0.65)',
+                  boxShadow: `0 0 10px ${withAlpha(danger, 0.65)}`,
                   transformOrigin: 'left center',
                   transform: `scaleX(${strikeP.toFixed(3)})`,
                 }} />
@@ -921,27 +933,27 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
         alignItems: 'center',
         margin: `${Math.round(s * 0.016)}px 0`,
       }}>
-        <div style={{
+        {visual.switchLabel ? <div style={{
           padding: `${Math.round(s * 0.008)}px ${Math.round(s * 0.024)}px`,
           borderRadius: 999,
-          background: safeEnter > 0.2 ? 'rgba(52,211,153,0.16)' : 'rgba(30,41,59,0.85)',
+          background: safeEnter > 0.2 ? withAlpha(safe, 0.16) : 'rgba(30,41,59,0.85)',
           border: `1.5px solid ${safeEnter > 0.2 ? `${safe}99` : '#475569'}`,
-          color: safeEnter > 0.2 ? '#6ee7b7' : '#94a3b8',
+          color: safeEnter > 0.2 ? mixHex(safe, LIGHT, 0.3) : '#94a3b8',
           fontSize: Math.round(s * 0.022),
           fontWeight: 850,
           letterSpacing: '.08em',
         }}>
-          대신 이렇게 확인
-        </div>
+          {visual.switchLabel}
+        </div> : null}
       </div>
 
       {/* Path B: Safe / Official App Route */}
       <div style={{
         borderRadius: Math.round(s * 0.032),
         padding: `${Math.round(s * 0.032)}px ${Math.round(s * 0.034)}px`,
-        background: 'linear-gradient(150deg, rgba(12,48,54,0.95), rgba(10,24,40,0.97))',
+        background: `linear-gradient(150deg, ${withAlpha(mixHex(safe, DARK, 0.82), 0.95)}, ${withAlpha(mixHex(safe, DARK, 0.94), 0.97)})`,
         border: `2.5px solid ${safeEnter > 0.1 ? safe : '#334155'}`,
-        boxShadow: `0 24px 64px rgba(0,0,0,0.52), 0 0 ${Math.round(24 + 34 * safePulse)}px rgba(52,211,153,${(0.24 + 0.3 * safePulse).toFixed(2)})`,
+        boxShadow: `0 24px 64px rgba(0,0,0,0.52), 0 0 ${Math.round(24 + 34 * safePulse)}px ${withAlpha(safe, 0.24 + 0.3 * safePulse)}`,
         opacity: 0.2 + 0.8 * clamp01(safeEnter),
         transform: `translateY(${((1 - clamp01(safeEnter)) * 30).toFixed(1)}px) scale(${(0.96 + 0.04 * clamp01(safeEnter) + 0.018 * safePulse).toFixed(3)})`,
       }}>
@@ -951,17 +963,17 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
               width: Math.round(s * 0.072),
               height: Math.round(s * 0.072),
               borderRadius: Math.round(s * 0.02),
-              background: 'rgba(52,211,153,0.18)',
+              background: withAlpha(safe, 0.18),
               border: `1.5px solid ${safe}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
             }}>
-              <VisualIcon kind="app" size={Math.round(s * 0.038)} color="#6ee7b7" />
+              <VisualIcon kind={visual.safeRoute.icon ?? 'app'} size={Math.round(s * 0.038)} color={mixHex(safe, LIGHT, 0.3)} />
             </div>
             <div style={{flex: 1, minWidth: 0}}>
-              <div style={{color: '#6ee7b7', fontSize: Math.round(s * 0.022), fontWeight: 850, letterSpacing: '.06em'}}>
+              <div style={{color: mixHex(safe, LIGHT, 0.3), fontSize: Math.round(s * 0.022), fontWeight: 850, letterSpacing: '.06em'}}>
                 {visual.safeRoute.tag}
               </div>
               <div style={{
@@ -996,8 +1008,8 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
                 padding: `${Math.round(s * 0.014)}px ${Math.round(s * 0.02)}px`,
                 borderRadius: Math.round(s * 0.016),
                 background: 'rgba(6,20,32,0.72)',
-                border: '1px solid rgba(52,211,153,0.32)',
-                color: '#ecfdf5',
+                border: `1px solid ${withAlpha(safe, 0.32)}`,
+                color: mixHex(safe, LIGHT, 0.9),
                 fontSize: Math.round(s * 0.026),
                 fontWeight: 700,
                 opacity: easeOutCubic(progressBetween(frame, safeFrame + Math.round(fps * (0.2 + idx * 0.25)), Math.round(fps * 0.35))),
@@ -1007,8 +1019,8 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
                   width: 30,
                   height: 30,
                   borderRadius: 999,
-                  background: 'rgba(52,211,153,0.3)',
-                  border: '1.5px solid #34d399',
+                  background: withAlpha(safe, 0.3),
+                  border: `1.5px solid ${safe}`,
                   color: '#ffffff',
                   display: 'flex',
                   alignItems: 'center',
@@ -1049,7 +1061,7 @@ export const RouteComparisonScene: React.FC<VisualSceneProps<'route-comparison'>
             justifyContent: 'center',
             flexShrink: 0,
           }}>
-            <VisualIcon kind="phone" size={Math.round(s * 0.028)} color={accent} />
+            <VisualIcon kind={visual.extraTip.icon ?? 'phone'} size={Math.round(s * 0.028)} color={accent} />
           </div>
           <div style={{flex: 1, minWidth: 0}}>
             <div style={{color: accent, fontSize: Math.round(s * 0.02), fontWeight: 800, letterSpacing: '.06em'}}>
@@ -1093,12 +1105,12 @@ export const ShieldSummaryScene: React.FC<VisualSceneProps<'shield-summary'>> = 
   const ripple1 = ((frame % Math.round(fps * 2.2)) / (fps * 2.2));
   const ripple2 = (((frame + Math.round(fps * 1.1)) % Math.round(fps * 2.2)) / (fps * 2.2));
 
-  const safeColor = '#34d399';
+  const safe = visual.colors?.safe ?? DEFAULT_SAFE;
   const emblemSize = Math.round(s * 0.34);
 
   return (
     <div style={{width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center'}}>
-      <SceneEyebrow label={scene.label ?? visual.badge} accent={safeColor} tokens={tokens} />
+      <SceneEyebrow label={scene.label ?? visual.badge} accent={safe} tokens={tokens} />
 
       {/* Centerpiece Protected Smartphone + Animated Shield SVG */}
       <div style={{
@@ -1119,7 +1131,7 @@ export const ShieldSummaryScene: React.FC<VisualSceneProps<'shield-summary'>> = 
             width: Math.round(emblemSize * (0.62 + r * 0.56)),
             height: Math.round(emblemSize * (0.62 + r * 0.56)),
             borderRadius: 999,
-            border: `2px solid ${safeColor}`,
+            border: `2px solid ${safe}`,
             opacity: (1 - r) * 0.34,
           }} />
         ))}
@@ -1129,7 +1141,7 @@ export const ShieldSummaryScene: React.FC<VisualSceneProps<'shield-summary'>> = 
           position: 'absolute',
           inset: Math.round(emblemSize * 0.12),
           borderRadius: 999,
-          background: `radial-gradient(circle, ${safeColor}30 0%, ${accent}14 55%, transparent 75%)`,
+          background: `radial-gradient(circle, ${safe}30 0%, ${accent}14 55%, transparent 75%)`,
         }} />
 
         <svg width={Math.round(emblemSize * 0.88)} height={Math.round(emblemSize * 0.88)} viewBox="0 0 180 180" fill="none">
@@ -1151,12 +1163,12 @@ export const ShieldSummaryScene: React.FC<VisualSceneProps<'shield-summary'>> = 
           {/* Protective Shield Overlay */}
           <path
             d="M90 36 L138 54 V92 C138 122 117 142 90 152 C63 142 42 122 42 92 V54 L90 36 Z"
-            fill="rgba(8,36,46,0.92)"
+            fill={withAlpha(mixHex(safe, DARK, 0.88), 0.92)}
             opacity={shieldDraw}
           />
           <path
             d="M90 36 L138 54 V92 C138 122 117 142 90 152 C63 142 42 122 42 92 V54 L90 36 Z"
-            stroke={safeColor}
+            stroke={safe}
             strokeWidth="5"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -1167,7 +1179,7 @@ export const ShieldSummaryScene: React.FC<VisualSceneProps<'shield-summary'>> = 
           {/* Inner Checkmark */}
           <path
             d="M71 94 L85 108 L112 78"
-            stroke="#6ee7b7"
+            stroke={mixHex(safe, LIGHT, 0.3)}
             strokeWidth="7"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -1185,12 +1197,12 @@ export const ShieldSummaryScene: React.FC<VisualSceneProps<'shield-summary'>> = 
           const p = easeOutCubic(progressBetween(frame, lineStart, Math.round(fps * 0.5)));
           return (
             <div key={line.text} style={{
-              color: line.accent ? safeColor : foreground,
+              color: line.accent ? safe : foreground,
               fontSize: Math.round(tokens.headlineFontSize * (line.accent ? 0.80 : 0.72)),
               fontWeight: 860,
               lineHeight: 1.18,
               letterSpacing: '-0.03em',
-              textShadow: line.accent ? `0 0 36px ${safeColor}44` : '0 8px 30px rgba(0,0,0,0.45)',
+              textShadow: line.accent ? `0 0 36px ${safe}44` : '0 8px 30px rgba(0,0,0,0.45)',
               opacity: p,
               transform: `translateY(${((1 - p) * 28).toFixed(1)}px)`,
               ...KOREAN_TEXT_STYLE,

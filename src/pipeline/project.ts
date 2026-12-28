@@ -189,10 +189,18 @@ export type SceneCharacter = {
   source?: SourceAttribution;
 };
 
-export type SceneVisual =
+export type SceneVisualIcon = 'message' | 'package' | 'browser' | 'warning' | 'lock' | 'shield' | 'app' | 'phone';
+
+/**
+ * Data for the opt-in illustrated layouts. Labels are drawn only when provided, and `colors`
+ * (6-digit hex) lets a scene choose its own status colours.
+ */
+export type SceneVisual = {colors?: {danger?: string; safe?: string}} & (
   | {
       kind: 'notification-spotlight';
       deviceTime?: string;
+      statusText?: string;
+      icon?: SceneVisualIcon;
       lockLabel?: string;
       appName: string;
       sender: string;
@@ -200,6 +208,9 @@ export type SceneVisual =
       messageBody: string;
       highlightText: string;
       linkPreview?: string;
+      linkTag?: string;
+      /** Replaces `linkTag` once the emphasis starts. */
+      linkAlertTag?: string;
       warningLabel?: string;
       emphasisAtSeconds?: number;
     }
@@ -211,10 +222,11 @@ export type SceneVisual =
         tag: string;
         title: string;
         subtitle?: string;
-        icon: 'message' | 'package' | 'browser' | 'warning' | 'lock' | 'shield' | 'app' | 'phone';
+        icon: SceneVisualIcon;
         tone?: 'neutral' | 'warning' | 'danger' | 'safe';
         activateAtSeconds?: number;
         urlBar?: string;
+        urlTag?: string;
         maskedFields?: string[];
       }>;
     }
@@ -230,24 +242,30 @@ export type SceneVisual =
         emphasizeAtSeconds?: number;
         examplePill?: string;
         progressLabel?: string;
+        progressTag?: string;
+        icon?: SceneVisualIcon;
       }>;
       takeaway?: string;
     }
   | {
       kind: 'route-comparison';
+      switchLabel?: string;
       unsafeRoute: {
+        icon?: SceneVisualIcon;
         tag: string;
         title: string;
         subtitle?: string;
         strikeAtSeconds?: number;
       };
       safeRoute: {
+        icon?: SceneVisualIcon;
         tag: string;
         title: string;
         items?: string[];
         activateAtSeconds?: number;
       };
       extraTip?: {
+        icon?: SceneVisualIcon;
         label: string;
         text: string;
         appearAtSeconds?: number;
@@ -263,7 +281,8 @@ export type SceneVisual =
       }>;
       checklist?: string[];
       checklistStartSeconds?: number;
-    };
+    }
+);
 
 export type ProjectScene = {
   id: string;
@@ -573,6 +592,29 @@ const validateCharacter = (character: unknown, path: string, issues: string[]): 
 };
 
 /** Validate untrusted JSON before it is used as renderer props or a filesystem reference. */
+const VISUAL_REQUIREMENTS: Record<SceneVisual['kind'], {texts?: string[]; lists?: string[]; records?: string[]}> = {
+  'notification-spotlight': {texts: ['appName', 'sender', 'messageBody', 'highlightText']},
+  'step-flow': {lists: ['steps']},
+  'trigger-sequence': {lists: ['cards']},
+  'route-comparison': {records: ['unsafeRoute', 'safeRoute']},
+  'shield-summary': {lists: ['lines']},
+};
+
+const validateVisual = (visual: Record<string, unknown>, path: string, issues: string[]): void => {
+  const {texts = [], lists = [], records = []} = VISUAL_REQUIREMENTS[visual.kind as SceneVisual['kind']];
+  for (const key of texts) if (!isText(visual[key])) issues.push(`${path}.${key} must be a non-empty string`);
+  for (const key of records) if (!isRecord(visual[key])) issues.push(`${path}.${key} must be an object`);
+  for (const key of lists) {
+    const list = visual[key];
+    if (!Array.isArray(list) || list.length === 0 || !list.every(isRecord)) issues.push(`${path}.${key} must be a non-empty array of objects`);
+  }
+  if (visual.colors !== undefined) {
+    const valid = isRecord(visual.colors) && Object.entries(visual.colors).every(([key, color]) =>
+      ['danger', 'safe'].includes(key) && typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color));
+    if (!valid) issues.push(`${path}.colors accepts danger and safe as 6-digit hex colours`);
+  }
+};
+
 export const validateProject = (value: unknown): VideoProject => {
   const issues: string[] = [];
   if (!isRecord(value)) {
@@ -684,9 +726,11 @@ export const validateProject = (value: unknown): VideoProject => {
       } else if (rawScene.chart !== undefined) {
         validateChart(rawScene.chart, `${path}.chart`, issues);
       }
-      if (['notification-spotlight', 'step-flow', 'trigger-sequence', 'route-comparison', 'shield-summary'].includes(String(rawScene.layout))) {
+      if (Object.hasOwn(VISUAL_REQUIREMENTS, String(rawScene.layout))) {
         if (!isRecord(rawScene.visual) || rawScene.visual.kind !== rawScene.layout) {
           issues.push(`${path}.visual with matching kind "${String(rawScene.layout)}" is required`);
+        } else {
+          validateVisual(rawScene.visual, `${path}.visual`, issues);
         }
       } else if (rawScene.visual !== undefined && (!isRecord(rawScene.visual) || !isText(rawScene.visual.kind))) {
         issues.push(`${path}.visual must be an object with a valid kind`);

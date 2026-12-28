@@ -372,6 +372,14 @@
                 "route-comparison",
                 "shield-summary"
               ]
+            },
+            "colors": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "danger": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                "safe": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+              }
             }
           }
         },

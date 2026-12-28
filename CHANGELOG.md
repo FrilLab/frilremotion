@@ -12,5 +12,6 @@
 - Extended CLI (`scripts/video.ts`) with `gif`, `thumbnail`, `schema`, `--timestamp`, `--vtt`, `--captions-json`, `--no-sfx`, resilient `batch` with `--resume` and `--report`, JSON progress logs, and cloud env configuration (`Dockerfile`).
 - Added optional ecosystem adapters (`src/integrations/` for FrilAssets, FrilAdd, FrilCraft, Windmill, cloud jobs) and 4 new multi-content examples (`security-news`, `educational`, `product-introduction`, `invitation`, plus `automation`).
 - Added architectural linter (`scripts/lint.mjs`), library build (`tsconfig.build.json`), expanded unit/rendering tests, and updated CI workflow.
+- Added five opt-in illustrated scene layouts (`notification-spotlight`, `step-flow`, `trigger-sequence`, `route-comparison`, `shield-summary`).
 
 <!-- Record user-facing changes and migration or security notes here. -->

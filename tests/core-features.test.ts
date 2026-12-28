@@ -45,7 +45,6 @@ import {
   secondsToFrames,
   selectDeterministicVariation,
   SoundBindingError,
-  SupertonicSpeechProvider,
   synthesizeCached,
   TimelineError,
   trackGainAtFrame,
@@ -495,27 +494,6 @@ test('TTS normalization, retry policy, and mock provider marking work determinis
     const voiceB = await synthesizeCached(stubbedB, {text: '안녕하세요', language: 'ko-KR'}, {cacheDirectory: dir});
     assert.notEqual(voiceA.cacheKey, voiceB.cacheKey);
     assert.equal(voiceB.cacheHit, false);
-
-    // SupertonicSpeechProvider is non-billable, isolates cache keys by voice/steps/speed/model, and reports errors cleanly
-    const stM1 = new SupertonicSpeechProvider({defaultVoice: 'M1', steps: 10, defaultSpeed: 1.05});
-    const stM2 = new SupertonicSpeechProvider({defaultVoice: 'M2', steps: 12, defaultSpeed: 1.08});
-    assert.equal(stM1.billable, false);
-    assert.equal(stM1.id, 'supertonic');
-    assert.deepEqual(stM1.resolveCacheIdentity({text: '테스트', language: 'ko-KR'}), {
-      model: 'supertonic-3',
-      resolvedVoice: 'M1',
-      speed: 1.05,
-      steps: 10,
-    });
-    assert.notDeepEqual(
-      stM1.resolveCacheIdentity({text: '테스트', language: 'ko-KR'}),
-      stM2.resolveCacheIdentity({text: '테스트', language: 'ko-KR'}),
-    );
-    const brokenSt = new SupertonicSpeechProvider({pythonBin: '/nonexistent/python-supertonic-test'});
-    await assert.rejects(
-      synthesizeCached(brokenSt, {text: '실패 테스트', language: 'ko-KR'}, {cacheDirectory: dir}),
-      /Supertonic local TTS failed/,
-    );
   });
 });
 
@@ -661,4 +639,20 @@ test('CLI returns proper exit codes for help, schema, invalid usage, and invalid
     execFileAsync(tsxBin, [cli, 'unknown-command']),
     (err: Error & {code?: number}) => err.code === 2,
   );
+});
+
+test('illustrated layouts are opt-in and need their own visual payload', () => {
+  const project = (scene: Record<string, unknown>) => ({
+    schemaVersion: 1, projectId: 'visuals', title: 'Visuals', language: 'en',
+    output: {width: 1080, height: 1920, fps: 30},
+    scenes: [{id: 'a', text: 'A', durationSeconds: 1, ...scene}],
+  });
+  const cards = [{tag: 'T', title: 'Card', tone: 'calm', appearAtSeconds: 0}];
+  const visual = {kind: 'trigger-sequence', cards, colors: {danger: '#aa5500'}};
+  assert.doesNotThrow(() => validateProject(project({layout: 'text'})));
+  assert.doesNotThrow(() => validateProject(project({layout: 'trigger-sequence', visual})));
+  assert.throws(() => validateProject(project({layout: 'trigger-sequence'})), /visual with matching kind/);
+  assert.throws(() => validateProject(project({layout: 'step-flow', visual})), /visual with matching kind/);
+  assert.throws(() => validateProject(project({layout: 'trigger-sequence', visual: {...visual, cards: []}})), /cards must be a non-empty array/);
+  assert.throws(() => validateProject(project({layout: 'trigger-sequence', visual: {...visual, colors: {danger: 'red'}}})), /6-digit hex/);
 });
