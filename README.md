@@ -137,3 +137,10 @@ other formats. Bind each required file before rendering to verify that it is
 a single SVG and passes the same integrity and license checks. Only use trusted
 repositories and modules. Render candidate windows in your own composition,
 saving the selected ID and returned locks for replay.
+
+For speech-driven visual timing use `sceneBeats(scene, intervals)` from
+`src/pipeline/scene-beats`. Supply ordered, non-overlapping absolute frame
+ranges with an exclusive end. Inspect `beats` for clipped local offsets.
+Call `sample(absoluteFrame)` inside the scene to read its speech index,
+ordinal, progress and speaking flag. It returns null before the first beat
+and holds the previous beat during pauses. No word alignment is inferred.
