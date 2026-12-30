@@ -20,7 +20,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "test": "tsx --test tests/**/*.test.ts",
-    "test:unit": "tsx --test tests/pipeline.test.ts tests/core-features.test.ts tests/supertonic.test.ts tests/layers.test.ts tests/production-cli.test.ts",
+    "test:unit": "tsx --test tests/camera-path.test.ts tests/pipeline.test.ts tests/core-features.test.ts tests/supertonic.test.ts tests/layers.test.ts tests/production-cli.test.ts",
     "video:validate": "tsx scripts/video.ts validate",
     "video:render": "tsx scripts/video.ts render",
     "video:batch": "tsx scripts/video.ts batch",
