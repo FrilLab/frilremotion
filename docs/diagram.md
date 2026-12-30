@@ -7,3 +7,5 @@ DiagramCanvas from src/video/DiagramCanvas mounts a synchronous painter inside a
 Use `notification(x, y, width, {sender, time, lines}, progress)` for a sliding banner. It returns the layout height even when hidden. Pass already formatted, localized lines.
 
 For offline narration, import `listSupertonicVoices(modelDirectory)` from `src/pipeline/supertonic`. This lists installed built-in filenames. Await `provider.checkVoice(request)` before batch synthesis to reject missing styles. Model loading and synthesis are separate checks.
+
+Call `highway(progress, vehicle, sign)` in a 540 × 960 logical viewport. Pass a preloaded transparent rear-view vehicle and optionally a short sign label to enable a gantry. Scale and clip the context for other aspect ratios. No vehicle bytes are bundled.

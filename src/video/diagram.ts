@@ -169,7 +169,9 @@ export function diagram(
   };
   /** Banner with a caller-controlled reveal. All coordinates are logical pixels. */
   const notification = (
-    x: number, y: number, width: number,
+    x: number,
+    y: number,
+    width: number,
     content: {sender: string; time: string; lines: readonly string[]},
     progress = 1,
   ) => {
@@ -183,12 +185,103 @@ export function diagram(
       dot(20, 24, 7, accent);
       label(content.sender, 36, 24, 19, ink, width - 116, 'left');
       label(content.time, width - 16, 24, 15, ink, 60, 'right');
-      content.lines.forEach((text, i) => label(text, 16, 56 + 26 * i, 19, ink, width - 32, 'left'));
+      content.lines.forEach((text, i) =>
+        label(text, 16, 56 + 26 * i, 19, ink, width - 32, 'left'),
+      );
       c.restore();
     }
     return height;
   };
+
+  /** Paint the logical 540 x 960 viewport. Scale the context to fit the target. */
+  const highway = (
+    progress: number,
+    vehicle: CanvasImageSource,
+    sign?: string,
+  ) => {
+    if (!Number.isFinite(progress))
+      throw new RangeError('Invalid highway progress');
+    const p = Math.max(0, Math.min(1, progress));
+    const r = rect,
+      l = line,
+      d = dot,
+      t = label,
+      white = paper,
+      navy = ink,
+      teal = accent;
+    function grad(a: string, b: string, h = 960) {
+      const g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, a);
+      g.addColorStop(1, b);
+      return g;
+    }
+    function poly(col: string | CanvasGradient, ...coords: number[]) {
+      c.beginPath();
+      for (let i = 0; i < coords.length; i += 2)
+        c.lineTo(coords[i], coords[i + 1]);
+      c.closePath();
+      c.fillStyle = col;
+      c.fill();
+    }
+    c.save();
+    c.fillStyle = grad('#477a90', '#ffd398', 372);
+    c.fillRect(0, 0, 540, 960);
+    d(397, 264, 65, '#ffe5af');
+    for (let j = 0; j < 3; j++) {
+      const pts: number[] = [];
+      for (let i = -2; i < 18; i++)
+        pts.push(
+          i * 46 - p * 20 * (j + 1),
+          307 +
+            33 * j +
+            Math.sin(i * 1.1 + j * 1.7) * 30 +
+            Math.sin(i * 2.4) * 12,
+        );
+      poly(['#b38c80', '#687787', '#334f63'][j], 0, 480, ...pts, 550, 480);
+    }
+    poly('#344c5d', -80, 390, 610, 390, 610, 960, -80, 960);
+    poly(grad('#657581', '#152638'), 172, 390, 368, 390, 1140, 960, -600, 960);
+    for (let s of [-1, 1]) {
+      l(270 + s * 86, 390, 270 + s * 769, 960, '#eeb65c', 5);
+      for (let i = 0; i < 7; i++) {
+        let q = ((i + 0.1 + p * 3) / 7) % 1,
+          y = 390 + q * q * 550,
+          x = 270 + s * (32 + q * q * 230);
+        l(x, y, x + s * 43 * q * q, y + 105 * q * q, '#f1e9d8', 1 + q * 7);
+      }
+    }
+    if (sign) {
+      c.save();
+      c.translate(270, 390);
+      let k = 0.53 + 0.81 * p * p + 0.22 * p;
+      c.scale(k, k);
+      for (let x = -240; x <= 240; x += 160) {
+        r(x - 9, -113, 18, 141, 1, '#203649');
+        r(x - 16, -59, 32, 93, 7, '#8aa1a5');
+        r(x - 13, -51, 26, 35, 3, navy);
+        r(x - 22, 28, 44, 10, 4, '#ffd473');
+      }
+      r(-320, -132, 640, 35, 4, '#234052');
+      r(-320, -140, 640, 12, 2, '#f39b4a');
+      for (let x of [-160, 0, 160]) {
+        r(x - 42, -105, 84, 34, 7, navy);
+        l(x, -98, x, -82, '#65fdbc', 4);
+        for (let i of [-1, 1]) l(x + i * 9, -90, x, -81, '#65fdbc', 4);
+      }
+      r(-76, -179, 152, 48, 5, teal, white);
+      t(sign, 0, -155, 27, white, 134);
+      c.restore();
+    }
+    c.save();
+    c.translate(267 - 6 * Math.sin(p * 3), 605 - 46 * p);
+    c.scale(1 - 0.16 * p, 1 - 0.16 * p);
+    r(-150, -12, 300, 26, 13, '#101c33a0');
+    c.drawImage(vehicle, -133, -140, 266, 146);
+    c.restore();
+    c.restore();
+  };
   return {
+    highway,
     notification,
     line,
     rect,

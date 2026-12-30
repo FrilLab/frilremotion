@@ -26,3 +26,18 @@ test('calendar stays independent of locale and receipts reveal totals last', () 
   paint.receipt(0, 0, 300, [['a', '1']], ['total', '1'], 1);
   assert.equal(result.at(-1), '1');
 });
+
+test('highway accepts caller-owned vehicles and optional localized signs', () => {
+  const signs: string[] = [];
+  const ctx = new Proxy({
+    measureText: () => ({width: 48}),
+    createLinearGradient: () => ({addColorStop: () => {}}),
+    fillText: (s: string) => signs.push(s),
+  }, {get: (target, key) => Reflect.get(target, key) ?? (() => {})}) as unknown as CanvasRenderingContext2D;
+  const paint = diagram(ctx, 'sans-serif', 'black', 'white', 'blue');
+  const car = {} as CanvasImageSource;
+  paint.highway(1, car);
+  paint.highway(0, car, 'Exit');
+  assert.deepEqual(signs, ['Exit']);
+  assert.throws(() => paint.highway(NaN, car));
+});
