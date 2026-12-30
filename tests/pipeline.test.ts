@@ -231,3 +231,30 @@ const readdirRecursive = async (directory: string): Promise<string[]> => {
   }
   return paths;
 };
+
+import {placeCaption} from '../src/pipeline/caption-placement';
+
+test('caption placement accounts for late graphics and adjacent windows', () => {
+  const area = {x: 0, y: 0, width: 100, height: 200};
+  const base = {...area, y: 160, height: 40};
+  const top = {...base, y: 0};
+  const cue = {startFrame: 5, endFrame: 10};
+  const graphic = {...base, startFrame: 9, endFrame: 14};
+  const slots = [base, top];
+  assert.deepEqual(placeCaption(cue, area, slots, [graphic]), top);
+  assert.deepEqual(placeCaption(cue, area, slots, [{...graphic, startFrame: 10}]), base);
+  assert.deepEqual(placeCaption(cue, area, slots, [{...graphic, startFrame: 0, endFrame: 5}]), base);
+  assert.equal(placeCaption(cue, area, slots, [graphic, {...graphic, ...top}]), null);
+});
+
+test('caption placement respects insets, clearance, and malformed inputs', () => {
+  const cue = {startFrame: 0, endFrame: 1};
+  const safe = {x: 5, y: 5, width: 90, height: 190};
+  const slot = {...safe, height: 45};
+  const next = {...slot, y: 50, ...cue};
+  assert.deepEqual(placeCaption(cue, safe, [{...slot, x: 4}, slot], [next]), slot);
+  assert.equal(placeCaption(cue, safe, [slot], [next], 1), null);
+  assert.throws(() => placeCaption(cue, safe, [{...slot, width: NaN}], []), RangeError);
+  assert.throws(() => placeCaption(cue, safe, [], [{...next, endFrame: 0}]), RangeError);
+  assert.throws(() => placeCaption(cue, safe, [], [], -1), RangeError);
+});
