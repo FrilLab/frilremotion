@@ -13,6 +13,11 @@ test('calendar stays independent of locale and receipts reveal totals last', () 
     },
   ) as unknown as CanvasRenderingContext2D;
   const paint = diagram(ctx, 'sans-serif', 'black', 'white', 'red');
+  const banner = {sender: 'A', time: 'Now', lines: ['Hello']};
+  assert.equal(paint.notification(0, 0, 280, banner, 0), 80);
+  assert.deepEqual(result, []);
+  paint.notification(0, 0, 280, banner);
+  assert.deepEqual(result.splice(0), ['A', 'Now', 'Hello']);
   paint.calendar(100, 100, '2030-02-05', 'Date');
   assert.deepEqual(result, ['Date', '2030', '02.05']);
   assert.throws(() => paint.calendar(0, 0, '12/31', 'Date'));

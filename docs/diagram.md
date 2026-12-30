@@ -3,3 +3,7 @@ Use diagram(ctx, family, ink, paper, accent) from src/video/diagram in a frame-d
 motionCatalog(trustedModule) indexes exported versioned motion contracts by componentId. Only pass build-time imports from a trusted supplier. Duplicate IDs or invalid contracts throw. Rendering stays explicit via catalog.get(id)?.render({progress, props}).
 
 DiagramCanvas from src/video/DiagramCanvas mounts a synchronous painter inside a Remotion composition. Its paint(context, frame, fps) receives a reset context in composition pixels and a sequence-local frame. Give it an accessible label. Do not perform asynchronous loads inside the callback.
+
+Use `notification(x, y, width, {sender, time, lines}, progress)` for a sliding banner. It returns the layout height even when hidden. Pass already formatted, localized lines.
+
+For offline narration, import `listSupertonicVoices(modelDirectory)` from `src/pipeline/supertonic`. This lists installed built-in filenames. Await `provider.checkVoice(request)` before batch synthesis to reject missing styles. Model loading and synthesis are separate checks.

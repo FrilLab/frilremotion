@@ -167,7 +167,29 @@ export function diagram(
       'right',
     );
   };
+  /** Banner with a caller-controlled reveal. All coordinates are logical pixels. */
+  const notification = (
+    x: number, y: number, width: number,
+    content: {sender: string; time: string; lines: readonly string[]},
+    progress = 1,
+  ) => {
+    const p = Math.min(1, Math.max(0, progress));
+    const height = 54 + content.lines.length * 26;
+    if (p > 0) {
+      c.save();
+      c.globalAlpha *= p;
+      c.translate(x, y - (1 - p) * height);
+      rect(0, 0, width, height, 20, paper);
+      dot(20, 24, 7, accent);
+      label(content.sender, 36, 24, 19, ink, width - 116, 'left');
+      label(content.time, width - 16, 24, 15, ink, 60, 'right');
+      content.lines.forEach((text, i) => label(text, 16, 56 + 26 * i, 19, ink, width - 32, 'left'));
+      c.restore();
+    }
+    return height;
+  };
   return {
+    notification,
     line,
     rect,
     dot,

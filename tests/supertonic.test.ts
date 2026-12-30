@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {readdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import test from 'node:test';
 import {createDeterministicSineWav, synthesizeCached} from '../src/pipeline/speech';
-import {applyPronunciationRules, SupertonicSpeechProvider} from '../src/pipeline/supertonic';
+import {listSupertonicVoices, applyPronunciationRules, SupertonicSpeechProvider} from '../src/pipeline/supertonic';
 import {withTemporaryWorkspace} from '../src/pipeline/temp';
 
 // Node stands in for Python: both run `<interpreter> <script>` with JSON on stdin.
@@ -65,4 +65,19 @@ test('Supertonic configuration comes from the environment and is validated', () 
   const forced = new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', forcedVoice: 'F5'});
   assert.equal(forced.resolveCacheIdentity(request).resolvedVoice, 'F5');
   assert.throws(() => new SupertonicSpeechProvider({pythonPath: 'p', modelDirectory: 'm', forcedVoice: 'Yuna'}), /Unknown Supertonic voice/);
+});
+
+test('preflight a saved style and an episode override against local files', async () => {
+  await withTemporaryWorkspace(async (dir) => {
+    const styles = join(dir, 'voice_styles');
+    await mkdir(join(styles, 'M1.json'), {recursive: true});
+    for (const name of ['M4.json', 'F1.json', 'F9.json', 'M2.txt']) {
+      await writeFile(join(styles, name), '{}');
+    }
+    assert.deepEqual(await listSupertonicVoices(dir), ['F1', 'M4']);
+    const provider = new SupertonicSpeechProvider({pythonPath: 'python', modelDirectory: dir, voice: 'F3'});
+    const request = {text: 'Sample', language: 'en', speed: 1};
+    await assert.rejects(provider.checkVoice(request), /F3 is not installed/);
+    assert.equal(await provider.checkVoice({...request, voice: 'M4'}), 'M4');
+  });
 });
