@@ -667,3 +667,16 @@ test('illustrated layouts are opt-in and need their own visual payload', () => {
   }
   assert.throws(() => validateProject(project({layout: 'trigger-sequence', visual: {...visual, colors: {danger: 'red'}}})), /6-digit hex/);
 });
+
+test('keep Korean calendar dates together within line and estimated cue budgets', () => {
+  const sample = '신청 기간은 2027년 1월 15일부터 시작합니다.';
+  const date = '2027년 1월 15일부터';
+  assert.ok(wrapCaptionText(sample, 16).split('\n').includes(date));
+  const result = estimateSceneCaptions(sample, 0, 4000, 16);
+  assert.ok(result.captions.some(({text}) => text === date));
+  assert.equal(result.captions.map(({text}) => text).join(' '), sample);
+  assert.equal(result.captions.at(-1)?.endMs, 4000);
+  assert.equal(wrapCaptionText('2027년 1월 15일', 8), '2027년\n1월 15일');
+  assert.equal(wrapCaptionText('1월\n15일', 16), '1월\n15일');
+  assert.equal(wrapCaptionText('2월 1일과 3월 2일', 8), '2월 1일과\n3월 2일');
+});
