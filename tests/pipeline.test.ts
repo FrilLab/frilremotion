@@ -258,3 +258,21 @@ test('caption placement respects insets, clearance, and malformed inputs', () =>
   assert.throws(() => placeCaption(cue, safe, [], [{...next, endFrame: 0}]), RangeError);
   assert.throws(() => placeCaption(cue, safe, [], [], -1), RangeError);
 });
+
+import {sceneBeats} from '../src/pipeline/scene-beats';
+
+test('speech beats retain source indices across cuts, holds and reverse seeks', () => {
+  const span = (startFrame: number, endFrame: number) => ({startFrame, endFrame});
+  const scene = span(10, 21);
+  const clip = sceneBeats(scene, [span(0, 10), span(12, 15), span(17, 18), span(20, 36)]);
+  assert.equal(clip.beats[2].localEnd, 11);
+  assert.equal(clip.sample(20)?.progress, 1);
+  assert.deepEqual(clip.sample(13), {ordinal:0,index:1,speaking:true,progress:0.5});
+  assert.equal(clip.sample(16)?.speaking, false);
+  assert.equal(clip.sample(11), null);
+  assert.equal(sceneBeats(scene, [span(3, 14)]).beats[0].localStart, 0);
+  assert.equal(sceneBeats(scene, []).sample(11), null);
+  assert.throws(() => clip.sample(21), /outside/);
+  assert.throws(() => sceneBeats(scene, [span(3, 9),span(7, 10)]), /Overlapping/);
+  assert.throws(() => sceneBeats(scene, [span(0, 0)]), /interval/);
+});

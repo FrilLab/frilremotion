@@ -15,3 +15,4 @@ export {resolveCloudRenderEnv, validateCloudRenderJobRequest} from './cloud';
 export type {CloudRenderEnvConfig, CloudRenderJobRequest, CloudRenderJobStatus} from './cloud';
 export {motionCatalog} from './motion-catalog';
 export {openObjectKit, type ObjectProfile, type ObjectLock} from './object-kit';
+export {planSceneOptions, type SceneOption} from './scene-options';

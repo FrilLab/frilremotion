@@ -49,3 +49,44 @@ test('binds pinned icon bytes, a motion and its frame marker without implicit su
   await writeFile(join(root,'manifest.json'),data);
   await assert.rejects(kit.bind(profile,frame),/outside/);
 });
+
+import {planSceneOptions} from '../src/integrations/scene-options';
+
+test('ranks matched terms, accounts for recent scenes and never substitutes explicit choices', () => {
+  const choices = [
+    {id:'wide', terms:['Cloud','CLOUD','서버'], assets:['hall'], motions:['press']},
+    {id:'detail', terms:['cloud','서버'], assets:['hall'], motions:['slide']},
+    {id:'third', terms:['cloud'], assets:['desk'], motions:['hold']},
+  ];
+  const available = {assets:['hall'],motions:['press','slide']};
+  const plan = planSceneOptions('Cloud 서버', choices, available, {fps:30,recent:['wide']});
+  assert.equal(plan.selected,'detail');
+  assert.equal(plan.ready[0].durationInFrames,90);
+  assert.deepEqual(plan.blocked[0].missingAssets,['desk']);
+  assert.deepEqual(plan.blocked[0].missingMotions,['hold']);
+  assert.equal(planSceneOptions('',choices,available,{fps:24}).selected,null);
+  assert.equal(planSceneOptions('',choices,available,{fps:24,selected:'wide'}).selected,'wide');
+  assert.throws(()=>planSceneOptions('',choices,available,{fps:24,selected:'third'}),/unavailable/);
+  assert.throws(()=>planSceneOptions('',choices,available,{fps:0}),/window/);
+  assert.throws(()=>planSceneOptions('',[...choices,...choices],available,{fps:24}),/duplicate/);
+});
+
+test('uses the image index, verifies bytes, and rejects a mismatched pack type', async t => {
+  const root = await mkdtemp(join(tmpdir(),'image-kit-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,'registry'));
+  const entry = {id:'image/example',type:'image',manifest:'manifest.json',version:'1',status:'draft'};
+  await writeFile(join(root,'registry/assets-images.json'),JSON.stringify({schemaVersion:1,assets:[entry]}));
+  const data = '<svg/>';
+  await writeFile(join(root,'art.svg'),data);
+  const pack = {...entry,schemaVersion:1,assetLicense:'test',assetLicenseFiles:['art.svg'],
+    files:{deliverables:['art.svg']},integrity:{'art.svg':{size:data.length,sha256:createHash('sha256').update(data).digest('hex')}}};
+  const kit = await openObjectKit(root,motionCatalog({tap:{contractVersion:1,componentId:'tap',render:()=>1}}),undefined,'image');
+  const versions = {voiceProfileId:'test',voiceRevision:'v1',motionRevision:'r1'};
+  const profile = {...versions,defaults:{assetId:entry.id,motionId:'tap'},intensity:1};
+  const context = {...versions,startFrame:0,durationInFrames:90,allowDrafts:true};
+  await writeFile(join(root,'manifest.json'),JSON.stringify(pack));
+  assert.equal((await kit.bind(profile,context)).bytes.toString(),data);
+  await writeFile(join(root,'manifest.json'),JSON.stringify({...pack,type:'icon'}));
+  await assert.rejects(kit.bind(profile,context),/mismatch/);
+});

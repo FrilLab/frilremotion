@@ -48,24 +48,26 @@ const contained = async (root: string, path: string) => {
   return assertPathWithinRoot(root, file, path);
 };
 
-/** Node preflight for a trusted, repository-local FrilAssets icon index. */
+/** Node preflight for a trusted, repository-local FrilAssets single-SVG index. */
 export async function openObjectKit(
   repository: string,
   motions: ReadonlyMap<string, FrilCraftMotionContract>,
   collection?: string,
+  type: 'icon' | 'image' = 'icon',
 ) {
   const root = await realpath(repository);
-  const path = await contained(root, 'registry/assets-icons.json');
+  if (type !== 'image' && type !== 'icon') throw new Error('Invalid asset type');
+  const path = await contained(root, `registry/assets-${type}s.json`);
   const index = JSON.parse(await readFile(path, 'utf8'));
-  if (index?.schemaVersion !== 1 || !Array.isArray(index.assets)) throw new Error('Invalid icon catalog');
+  if (index?.schemaVersion !== 1 || !Array.isArray(index.assets)) throw new Error('Invalid asset catalog');
   const assets = new Map<string, Entry>();
   for (const item of index.assets as Entry[]) {
     if (collection && !item.collections?.includes(collection)) continue;
-    if (!item.id || item.type !== 'icon' || assets.has(item.id) || !item.version || !item.manifest)
-      throw new Error('Invalid or duplicate icon ' + item.id);
+    if (!item.id || item.type !== type || assets.has(item.id) || !item.version || !item.manifest)
+      throw new Error('Invalid or duplicate asset ' + item.id);
     assets.set(item.id, item);
   }
-  if (!assets.size) throw new Error('No matching icons in catalog');
+  if (!assets.size) throw new Error('No matching assets in catalog');
 
   async function bind(
     profile: ObjectProfile,
@@ -88,10 +90,10 @@ export async function openObjectKit(
     if (!entry || !motion || motion.componentId !== motionId) throw new Error('Unknown binding ' + assetId + ' / ' + motionId);
     const manifestPath = await contained(root, entry.manifest);
     const pack: Pack = JSON.parse(await readFile(manifestPath, 'utf8'));
-    if (pack.schemaVersion !== 1 || pack.id !== assetId || pack.type !== 'icon' ||
+    if (pack.schemaVersion !== 1 || pack.id !== assetId || pack.type !== type ||
         pack.status !== entry.status || pack.version !== entry.version ||
         !Array.isArray(pack.files?.deliverables) || pack.files.deliverables.length !== 1 ||
-        !Array.isArray(pack.assetLicenseFiles)) throw new Error('Icon catalog mismatch: ' + assetId);
+        !Array.isArray(pack.assetLicenseFiles)) throw new Error('Asset catalog mismatch: ' + assetId);
     const file = pack.files.deliverables[0];
     if (!file?.endsWith('.svg') || !pack.assetLicenseFiles.includes(file))
       throw new Error('Undeclared SVG: ' + assetId);
