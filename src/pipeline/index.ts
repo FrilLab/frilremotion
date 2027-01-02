@@ -129,3 +129,4 @@ export type {
 } from './timeline';
 export {layerPosition, layerTransform, resolveLayers, type LayerKeyframe, type SceneLayer, type TimedLayer} from './layers';
 export {inspectQuality, type QualityWarning} from './quality';
+export {placeCaption, type CaptionBox, type CaptionInterval, type ReservedArea} from './caption-placement';

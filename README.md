@@ -91,6 +91,27 @@ npm run render:smoke   # Minimal SmokeTest MP4 render
 
 See [Local production CLI](docs/production-cli.md) for capability discovery, ID-based edits and validation, and [Independent layers](docs/motion-and-scenes.md#independent-layers) for composition.
 
+### Keep captions clear of moving graphics
+
+`placeCaption` from `src/pipeline` selects the first safe rectangle for a whole
+cue. Use the same layout units for all rectangles. Reserve the full area a
+moving graphic can cover in its half-open frame interval. Size each candidate
+for the wrapped text and padding. The renderer must handle a null result by
+reflowing the design or reporting a conflict.
+
+```ts
+import {placeCaption} from './src/pipeline';
+
+const slot = placeCaption(
+  {startFrame: 30, endFrame: 90},
+  {x: 30, y: 60, width: 450, height: 740},
+  [{x: 30, y: 700, width: 450, height: 100}, {x: 30, y: 60, width: 450, height: 100}],
+  [{x: 80, y: 680, width: 300, height: 60, startFrame: 75, endFrame: 120}],
+  8,
+);
+// The second slot stays clear from frame 30 through 89.
+```
+
 ### Reproducible 3D camera paths
 
 Use `cameraAtFrame` from `src/video` with a composition's current frame.

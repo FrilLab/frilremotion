@@ -97,6 +97,27 @@ export const importVtt = (input: string): Caption[] => {
   return captions;
 };
 
+// Treat a spaced Korean calendar date as one token when it fits the budget.
+// Keep suffixes such as "일부터" attached and preserve explicit paragraph breaks.
+const captionWords = (text: string, limit: number): string[] => {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const tokens: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const first = words[i];
+    const monthIndex = /^\d{4}년$/.test(first) ? i + 1 : i;
+    if (/^\d{1,2}월$/.test(words[monthIndex] ?? '') && /^\d{1,2}일/.test(words[monthIndex + 1] ?? '')) {
+      const date = words.slice(i, monthIndex + 2).join(' ');
+      if ([...date].length <= limit) {
+        tokens.push(date);
+        i = monthIndex + 1;
+        continue;
+      }
+    }
+    tokens.push(first);
+  }
+  return tokens;
+};
+
 /**
  * Korean-aware caption line wrapper that respects word spacing and punctuation
  * so subtitles remain readable on mobile and desktop viewports.
@@ -106,7 +127,7 @@ export const wrapCaptionText = (text: string, maxCharsPerLine = 22): string => {
   if (!clean) return '';
   const limit = Math.max(8, maxCharsPerLine);
   return clean.split('\n').map((paragraph) => {
-    const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    const words = captionWords(paragraph, limit);
     if (words.length <= 1) return paragraph.trim();
     const lines: string[] = [];
     let current = '';
@@ -123,7 +144,8 @@ export const wrapCaptionText = (text: string, maxCharsPerLine = 22): string => {
     // Avoid a tiny orphan last line when a balanced two-line split exists.
     if (lines.length === 2 && [...lines[1]].length <= 3 && [...paragraph].length <= limit * 1.45) {
       const mid = Math.ceil(words.length / 2);
-      return `${words.slice(0, mid).join(' ')}\n${words.slice(mid).join(' ')}`;
+      const balanced = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+      if (balanced.every((line) => [...line].length <= limit)) return balanced.join('\n');
     }
     return lines.join('\n');
   }).join('\n');
@@ -177,7 +199,7 @@ export const estimateSceneCaptions = (
       continue;
     }
     // Split long sentences on commas or spacing into balanced segments.
-    const words = sentence.split(/\s+/);
+    const words = captionWords(sentence, maxCharsPerCue);
     let buf = '';
     for (const word of words) {
       const next = buf ? `${buf} ${word}` : word;
