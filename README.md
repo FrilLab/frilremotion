@@ -128,3 +128,29 @@ Apply the position, look at the target, set FOV and refresh the camera projectio
 Each outgoing segment uses smoothstep by default. Use `easing: 'linear'` for a constant
 rate or `'hold'` for a cut. Outside the path the endpoint pose holds. Keep the eye
 and target distinct throughout each segment. The sampler needs no 3D dependency.
+
+### Pin local object choices before rendering
+
+Use the Node-only `openObjectKit` with a trusted local FrilAssets icon index.
+It returns verified SVG bytes for a renderer and a frame sampler for a
+previously imported motion. No source files are executed by the loader.
+
+```ts
+const kit = await openObjectKit(repositoryRoot, motionCatalog(objectMotions), collectionId);
+const choices = kit.list('security');
+const object = await kit.bind(seriesProfile, {
+  voiceProfileId, voiceRevision, motionRevision, startFrame: 15, durationInFrames: 31,
+}, {motionId: 'stamp'}, previousLock);
+const pose = object.sample(24);
+const trigger = object.trigger('contact', {cue: 'click', binding: soundBinding});
+```
+
+Supply profile defaults for assetId and motionId, a 0–1 intensity, voiceProfileId,
+voiceRevision and motionRevision. Compute revisions from the installed motion
+and resolved voice configuration in your build. Store `object.lock` on first
+use and pass it on replay. Missing assets or motions, changes to pinned bytes,
+versions, license or timing, and unreviewed releases fail preflight. Local
+drafts require explicit `allowDrafts: true`. Trusted input is required. Only single-SVG packages are supported. A hash
+comparison with a local manifest does not authenticate the publisher.
+Pass returned triggers to compileSceneSoundTriggers in the same scene clock.
+Use scene-relative frames throughout. A disabled sound mix remains independent.

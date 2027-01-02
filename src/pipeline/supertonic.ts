@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {readFile} from 'node:fs/promises';
+import {readdir, readFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import type {SpeechProvider, SpeechRequest, SpeechResult} from './speech';
 import {withTemporaryWorkspace} from './temp';
@@ -35,6 +35,16 @@ export type SupertonicOptions = {
 };
 
 const VOICE_PATTERN = /^[FM][1-5]$/;
+
+/** Inspect installed built-ins without starting Python or downloading a model. */
+export async function listSupertonicVoices(modelDirectory: string): Promise<string[]> {
+  const entries = await readdir(join(modelDirectory, 'voice_styles'), {withFileTypes: true});
+  return entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+    .map((entry) => entry.name.slice(0, -5))
+    .filter((name) => VOICE_PATTERN.test(name))
+    .sort();
+}
 
 /**
  * Local Supertonic 3 speech: offline, free, no API key.
@@ -79,6 +89,15 @@ export class SupertonicSpeechProvider implements SpeechProvider {
       pythonPath,
       modelDirectory,
     });
+  }
+
+  /** Preflight a saved series profile before staging a batch of local requests. */
+  async checkVoice(request: SpeechRequest): Promise<string> {
+    const voice = this.resolveVoice(request);
+    if (!(await listSupertonicVoices(this.options.modelDirectory)).includes(voice)) {
+      throw new Error(`Supertonic voice ${voice} is not installed`);
+    }
+    return voice;
   }
 
   private resolveVoice(request: SpeechRequest): string {

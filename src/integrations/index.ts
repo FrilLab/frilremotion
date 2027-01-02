@@ -13,3 +13,5 @@ export {validateAutomationRenderRequest} from './windmill';
 export type {AutomationRenderRequest, AutomationRenderResponse} from './windmill';
 export {resolveCloudRenderEnv, validateCloudRenderJobRequest} from './cloud';
 export type {CloudRenderEnvConfig, CloudRenderJobRequest, CloudRenderJobStatus} from './cloud';
+export {motionCatalog} from './motion-catalog';
+export {openObjectKit, type ObjectProfile, type ObjectLock} from './object-kit';
