@@ -111,3 +111,20 @@ const slot = placeCaption(
 );
 // The second slot stays clear from frame 30 through 89.
 ```
+
+### Reproducible 3D camera paths
+
+Use `cameraAtFrame` from `src/video` with a composition's current frame.
+Positions and look targets share world units. FOV is vertical in degrees.
+
+```ts
+const pose = cameraAtFrame([
+  {frame: 0, position: [0, 2, 8], target: [0, 3, -6], fov: 62},
+  {frame: 96, position: [1, 1.6, 2], target: [0, 2, -6], fov: 48},
+], frame);
+```
+
+Apply the position, look at the target, set FOV and refresh the camera projection.
+Each outgoing segment uses smoothstep by default. Use `easing: 'linear'` for a constant
+rate or `'hold'` for a cut. Outside the path the endpoint pose holds. Keep the eye
+and target distinct throughout each segment. The sampler needs no 3D dependency.
