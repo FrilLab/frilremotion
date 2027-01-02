@@ -38,3 +38,5 @@ export {clamp01, easeInOutCubic, easeOutBack, easeOutCubic, easeOutQuint, frameW
 export {AnimatedCheckIcon, AnimatedCrossIcon, VisualIcon} from './visuals/icons';
 export type {VisualIconKind} from './visuals/icons';
 export {LayerStack} from './LayerStack';
+export {cameraAtFrame} from './camera-path';
+export type {CameraKey, CameraPose, Point3} from './camera-path';
